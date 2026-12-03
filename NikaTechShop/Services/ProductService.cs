@@ -62,5 +62,37 @@ namespace NikaTechShop.Services
 
             return products.ToList();
         }
+
+        public Product CreateProduct(Product product)
+        {
+            product.Id = _products.Max(p => p.Id) + 1;
+            _products.Add(product);
+            return product;
+        }
+
+        public bool UpdateProduct(int id, Product updatedProduct)
+        {
+            var existingProduct = GetProductById(id);
+            if (existingProduct == null)
+                return false;
+
+            existingProduct.Name = updatedProduct.Name;
+            existingProduct.Description = updatedProduct.Description;
+            existingProduct.Price = updatedProduct.Price;
+            existingProduct.StockQuantity = updatedProduct.StockQuantity;
+
+            return true;
+
+        }
+
+        public bool DeleteProduct(int id)
+        {
+            var existingProduct = GetProductById(id);
+            if (existingProduct == null)
+                return false;
+
+            _products.Remove(existingProduct);
+            return true;
+        }
     }
 }
