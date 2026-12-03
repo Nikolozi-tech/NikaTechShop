@@ -14,7 +14,8 @@ namespace NikaTechShop.Services
             new Product { Id = 6, Name = "Samsung Monitor", Description = "Best Refreshrate and High Performance", Price = 259.99m, StockQuantity = 9 },
             new Product { Id = 7, Name = "PC Case", Description = "Modern Cover for Computers", Price = 99.99m, StockQuantity = 5 },
             new Product { Id = 8, Name = "Monitor Stands", Description = "Rock Solid Stands", Price = 49.99m, StockQuantity = 60 },
-            new Product { Id = 9, Name = "Mouse Pad", Description = "Smooth Surface Mouse Pad", Price = 19.99m, StockQuantity = 100 }
+            new Product { Id = 9, Name = "Mouse Pad", Description = "Smooth Surface Mouse Pad", Price = 19.99m, StockQuantity = 100 },
+            new Product { Id = 10, Name = "Samsung Pad", Description = "Smooth Surface Mouse Pad", Price = 19.99m, StockQuantity = 100 }
         };
 
         public IReadOnlyCollection<Product> GetAllProducts()

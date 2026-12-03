@@ -14,14 +14,6 @@ namespace NikaTechShop.Controllers
             _productService = productService;
         }
 
-        [HttpGet]
-
-        public IActionResult GetAllProducts()
-        {
-            var products = _productService.GetAllProducts();
-            return Ok(products);
-        }
-
         [HttpGet("{id}")]
         public IActionResult GetProductById(int id)
         {
@@ -36,12 +28,11 @@ namespace NikaTechShop.Controllers
         [HttpGet("search")]
         public IActionResult SearchProducts(string searchTerm)
         {
-            return Ok(_productService.SearchProducts(searchTerm));
+            return Ok(_productService.SearchProducts(searchTerm.ToLower()));
         }
 
-        [HttpGet]
-        [HttpGet]
-        public IActionResult GetAllProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder)
+        [HttpGet("filter")]
+        public IActionResult GetProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder)
         {
             if (minPrice > maxPrice)
                 return BadRequest("Invalid price range.");
