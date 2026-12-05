@@ -37,7 +37,7 @@ namespace NikaTechShop.Controllers
         }
 
         [HttpGet("filter")]
-        public IActionResult GetProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder)
+        public IActionResult GetProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder, string? category)
         {
             if (minPrice > maxPrice)
                 return BadRequest("Invalid price range.");
@@ -48,7 +48,7 @@ namespace NikaTechShop.Controllers
             if (sortOrder != null && sortOrder != "asc" && sortOrder != "desc")
                 return BadRequest("Invalid sort order.");
 
-            return Ok(_productService.FilterProducts(minPrice, maxPrice, sortBy, sortOrder));
+            return Ok(_productService.FilterProducts(minPrice, maxPrice, sortBy, sortOrder, category));
         }
 
         [HttpPost]

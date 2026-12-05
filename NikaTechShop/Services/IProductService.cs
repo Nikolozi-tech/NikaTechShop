@@ -10,7 +10,7 @@ namespace NikaTechShop.Services
 
         IReadOnlyCollection<Product> SearchProducts(string searchTerm);
 
-        IReadOnlyCollection<Product> FilterProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder);
+        IReadOnlyCollection<Product> FilterProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder, string? category);
 
         Product CreateProduct(Product product);
 
