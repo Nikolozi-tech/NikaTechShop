@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿
+using Microsoft.AspNetCore.Mvc;
 using NikaTechShop.DTO;
 using NikaTechShop.Models;
 using NikaTechShop.Services;
@@ -20,10 +21,12 @@ namespace NikaTechShop.Controllers
         public IActionResult GetProductById(int id)
         {
             var product = _productService.GetProductById(id);
+
             if (product == null)
             {
                 return NotFound();
             }
+
             return Ok(product);
         }
 
@@ -49,7 +52,6 @@ namespace NikaTechShop.Controllers
         }
 
         [HttpPost]
-
         public IActionResult CreateProduct(CreateProductRequest request)
         {
             var product = new Product
@@ -60,23 +62,29 @@ namespace NikaTechShop.Controllers
                 StockQuantity = request.StockQuantity
             };
 
-            var createdProduct = _productService.CreateProduct(product);
-
-            var response = new ProductResponse
+            try
             {
-                Id = createdProduct.Id,
-                Name = createdProduct.Name,
-                Description = createdProduct.Description,
-                Price = createdProduct.Price,
-                StockQuantity = createdProduct.StockQuantity
-            };
+                var createdProduct = _productService.CreateProduct(product);
 
-            return CreatedAtAction(nameof(GetProductById), new { id = response.Id }, response);
+                var response = new ProductResponse
+                {
+                    Id = createdProduct.Id,
+                    Name = createdProduct.Name,
+                    Description = createdProduct.Description,
+                    Price = createdProduct.Price,
+                    StockQuantity = createdProduct.StockQuantity
+                };
 
+                return CreatedAtAction(nameof(GetProductById),
+                    new { id = response.Id }, response);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
         }
 
         [HttpPut("{id}")]
-
         public IActionResult UpdateProduct(int id, UpdateProductRequest request)
         {
             var product = new Product
@@ -87,18 +95,26 @@ namespace NikaTechShop.Controllers
                 StockQuantity = request.StockQuantity
             };
 
-            var updatedProduct = _productService.UpdateProduct(id, product);
+            try
+            {
+                var updatedProduct = _productService.UpdateProduct(id, product);
 
-            if (!updatedProduct)
-                return NotFound();
+                if (!updatedProduct)
+                    return NotFound();
 
-            return NoContent();
+                return NoContent();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
         }
 
         [HttpDelete("{id}")]
         public IActionResult DeleteProduct(int id)
         {
             var deletedproduct = _productService.DeleteProduct(id);
+
             if (!deletedproduct)
                 return NotFound();
 

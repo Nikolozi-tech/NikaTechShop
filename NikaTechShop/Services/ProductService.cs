@@ -65,13 +65,29 @@ namespace NikaTechShop.Services
 
         public Product CreateProduct(Product product)
         {
+            if (_products.Any(p => p.Name.Equals(
+                    product.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException("Product already exists.");
+            }
+
             product.Id = _products.Max(p => p.Id) + 1;
             _products.Add(product);
             return product;
+
+           
         }
 
         public bool UpdateProduct(int id, Product updatedProduct)
         {
+
+           if (_products.Any(p =>
+               p.Id != id &&
+               p.Name.Equals(updatedProduct.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException("Product already exists.");
+            }
+
             var existingProduct = GetProductById(id);
             if (existingProduct == null)
                 return false;
@@ -82,6 +98,8 @@ namespace NikaTechShop.Services
             existingProduct.StockQuantity = updatedProduct.StockQuantity;
 
             return true;
+
+            
 
         }
 
