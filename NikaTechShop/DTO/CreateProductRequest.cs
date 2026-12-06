@@ -13,5 +13,7 @@ namespace NikaTechShop.DTO
         public decimal Price { get; set; }
         [Range(0, 1000, ErrorMessage = "Stock quantity must be a non-negative value.")]
         public int StockQuantity { get; set; }
+        [StringLength(100)]
+        public string Category { get; set; } = string.Empty;
     }
 }

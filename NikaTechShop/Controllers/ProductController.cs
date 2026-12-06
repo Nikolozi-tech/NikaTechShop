@@ -29,27 +29,26 @@ namespace NikaTechShop.Controllers
 
             return Ok(product);
         }
-
-        [HttpGet("search")]
-        public async Task<IActionResult> SearchProducts(string searchTerm)
+        [HttpGet]
+        public async Task<ActionResult<PagedResult<ProductResponse>>> GetAll([FromQuery] ProductQueryParameters parameters)
         {
-            return Ok(await _productService.SearchProductsAsync(searchTerm.ToLower()));
+            if (parameters.MinPrice.HasValue && parameters.MaxPrice.HasValue && parameters.MinPrice > parameters.MaxPrice)
+            {
+                return BadRequest("Min price cannot be greater than MaxPrice");
+            }
+
+            var result = await _productService.GetPagedAsync(parameters);
+            var response = new PagedResult<ProductResponse>
+            {
+                Items = result.Items.Select(MapToResponse).ToList(),
+                TotalCount = result.TotalCount,
+                page = result.page,
+                pageSize = result.pageSize
+            };
+
+            return Ok(response);
         }
-
-        [HttpGet("filter")]
-        public async Task<IActionResult> GetProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder, string? category)
-        {
-            if (minPrice > maxPrice)
-                return BadRequest("Invalid price range.");
-
-            if (sortBy != null && sortBy != "price" && sortBy != "name")
-                return BadRequest("Invalid sort option.");
-
-            if (sortOrder != null && sortOrder != "asc" && sortOrder != "desc")
-                return BadRequest("Invalid sort order.");
-
-            return Ok(await _productService.FilterProductsAsync(minPrice, maxPrice, sortBy, sortOrder, category));
-        }
+       
 
         [HttpPost]
         public async Task<IActionResult> CreateProduct(CreateProductRequest request)
@@ -59,7 +58,8 @@ namespace NikaTechShop.Controllers
                 Name = request.Name,
                 Description = request.Description,
                 Price = request.Price,
-                StockQuantity = request.StockQuantity
+                StockQuantity = request.StockQuantity,
+                Category = request.Category
             };
 
             try
@@ -72,7 +72,8 @@ namespace NikaTechShop.Controllers
                     Name = createdProduct.Name,
                     Description = createdProduct.Description,
                     Price = createdProduct.Price,
-                    StockQuantity = createdProduct.StockQuantity
+                    StockQuantity = createdProduct.StockQuantity,
+                    Category = request.Category
                 };
 
                 return CreatedAtAction(nameof(GetProductById),
@@ -92,7 +93,8 @@ namespace NikaTechShop.Controllers
                 Name = request.Name,
                 Description = request.Description,
                 Price = request.Price,
-                StockQuantity = request.StockQuantity
+                StockQuantity = request.StockQuantity,
+                Category = request.Category
             };
 
             try
@@ -119,6 +121,19 @@ namespace NikaTechShop.Controllers
                 return NotFound();
 
             return NoContent();
+        }
+
+        private static ProductResponse MapToResponse(Product product)
+        {
+            return new ProductResponse
+            {
+                Id = product.Id,
+                Name = product.Name,
+                Description = product.Description,
+                Price = product.Price,
+                StockQuantity = product.StockQuantity,
+                Category = product.Category,
+            };
         }
     }
 }
