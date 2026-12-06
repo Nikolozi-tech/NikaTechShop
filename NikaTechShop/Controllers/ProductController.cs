@@ -18,9 +18,9 @@ namespace NikaTechShop.Controllers
         }
 
         [HttpGet("{id}")]
-        public IActionResult GetProductById(int id)
+        public async Task<IActionResult> GetProductById(int id)
         {
-            var product = _productService.GetProductById(id);
+            var product = await _productService.GetProductByIdAsync(id);
 
             if (product == null)
             {
@@ -31,13 +31,13 @@ namespace NikaTechShop.Controllers
         }
 
         [HttpGet("search")]
-        public IActionResult SearchProducts(string searchTerm)
+        public async Task<IActionResult> SearchProducts(string searchTerm)
         {
-            return Ok(_productService.SearchProducts(searchTerm.ToLower()));
+            return Ok(await _productService.SearchProductsAsync(searchTerm.ToLower()));
         }
 
         [HttpGet("filter")]
-        public IActionResult GetProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder, string? category)
+        public async Task<IActionResult> GetProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder, string? category)
         {
             if (minPrice > maxPrice)
                 return BadRequest("Invalid price range.");
@@ -48,11 +48,11 @@ namespace NikaTechShop.Controllers
             if (sortOrder != null && sortOrder != "asc" && sortOrder != "desc")
                 return BadRequest("Invalid sort order.");
 
-            return Ok(_productService.FilterProducts(minPrice, maxPrice, sortBy, sortOrder, category));
+            return Ok(await _productService.FilterProductsAsync(minPrice, maxPrice, sortBy, sortOrder, category));
         }
 
         [HttpPost]
-        public IActionResult CreateProduct(CreateProductRequest request)
+        public async Task<IActionResult> CreateProduct(CreateProductRequest request)
         {
             var product = new Product
             {
@@ -64,7 +64,7 @@ namespace NikaTechShop.Controllers
 
             try
             {
-                var createdProduct = _productService.CreateProduct(product);
+                var createdProduct = await _productService.CreateProductAsync(product);
 
                 var response = new ProductResponse
                 {
@@ -85,7 +85,7 @@ namespace NikaTechShop.Controllers
         }
 
         [HttpPut("{id}")]
-        public IActionResult UpdateProduct(int id, UpdateProductRequest request)
+        public async Task<IActionResult> UpdateProduct(int id, UpdateProductRequest request)
         {
             var product = new Product
             {
@@ -97,7 +97,7 @@ namespace NikaTechShop.Controllers
 
             try
             {
-                var updatedProduct = _productService.UpdateProduct(id, product);
+                var updatedProduct = await _productService.UpdateProductAsync(id, product);
 
                 if (!updatedProduct)
                     return NotFound();
@@ -111,9 +111,9 @@ namespace NikaTechShop.Controllers
         }
 
         [HttpDelete("{id}")]
-        public IActionResult DeleteProduct(int id)
+        public async Task<IActionResult> DeleteProduct(int id)
         {
-            var deletedproduct = _productService.DeleteProduct(id);
+            var deletedproduct = await _productService.DeleteProductAsync(id);
 
             if (!deletedproduct)
                 return NotFound();

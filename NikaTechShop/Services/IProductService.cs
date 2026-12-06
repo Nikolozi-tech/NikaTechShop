@@ -4,20 +4,20 @@ namespace NikaTechShop.Services
 {
     public interface IProductService
     {
-        IReadOnlyCollection<Product> GetAllProducts();
+        Task<IReadOnlyList<Product>> GetAllProductsAsync();
 
-        Product? GetProductById(int id);
+        Task<Product?> GetProductByIdAsync(int id);
 
-        IReadOnlyCollection<Product> SearchProducts(string searchTerm);
+        Task<IReadOnlyList<Product>> SearchProductsAsync(string searchTerm);
 
-        IReadOnlyCollection<Product> FilterProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder, string? category);
+        Task<IReadOnlyList<Product>> FilterProductsAsync(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder, string? category);
 
-        Product CreateProduct(Product product);
+        Task<Product> CreateProductAsync(Product product);
 
-        bool UpdateProduct(int id, Product updatedProduct);
+        Task<bool> UpdateProductAsync(int id, Product updatedProduct);
 
-        bool DeleteProduct(int id);
-
+        Task<bool> DeleteProductAsync(int id);
 
     }
+
 }

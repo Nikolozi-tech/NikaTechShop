@@ -1,4 +1,5 @@
-﻿using NikaTechShop.Models;
+﻿
+using NikaTechShop.Models;
 
 namespace NikaTechShop.Services
 {
@@ -18,58 +19,56 @@ namespace NikaTechShop.Services
             new Product { Id = 10, Name = "Samsung Pad", Description = "Smooth Surface Mouse Pad", Price = 19.99m, StockQuantity = 100, Category = "Attributes" }
         };
 
-        public IReadOnlyCollection<Product> GetAllProducts()
+        public Task<Product?> GetProductByIdAsync(int id)
         {
-            return _products;
+            return Task.FromResult(_products.FirstOrDefault(p => p.Id == id));
         }
 
-        public Product? GetProductById(int id)
+        public Task<IReadOnlyList<Product>> GetAllProductsAsync()
         {
-            return _products.FirstOrDefault(p => p.Id == id);
+            return Task.FromResult<IReadOnlyList<Product>>(_products);
         }
 
-        public IReadOnlyCollection<Product> SearchProducts(string searchTerm)
+        public Task<IReadOnlyList<Product>> SearchProductsAsync(string searchTerm)
         {
-
             if (string.IsNullOrWhiteSpace(searchTerm))
             {
-                return _products;
+                return Task.FromResult<IReadOnlyList<Product>>(_products);
             }
 
-            return _products
+            var products = _products
                 .Where(p => p.Name.Contains(searchTerm))
                 .ToList();
+
+            return Task.FromResult<IReadOnlyList<Product>>(products);
         }
-        public IReadOnlyCollection<Product> FilterProducts(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder, string? category)
+
+        public Task<IReadOnlyList<Product>> FilterProductsAsync(decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortOrder, string? category)
         {
-
             var products = _products.Where(p =>
-        (!minPrice.HasValue || p.Price >= minPrice.Value) &&
-        (!maxPrice.HasValue || p.Price <= maxPrice.Value) &&
-        (string.IsNullOrWhiteSpace(category) || 
-        p.Category.Equals(category,StringComparison.OrdinalIgnoreCase)));
-        
+                (!minPrice.HasValue || p.Price >= minPrice.Value) &&
+                (!maxPrice.HasValue || p.Price <= maxPrice.Value) &&
+                (string.IsNullOrWhiteSpace(category) ||
+                p.Category.Equals(category, StringComparison.OrdinalIgnoreCase)));
 
+            if (sortBy == "price")
+            {
+                products = sortOrder == "desc"
+                    ? products.OrderByDescending(p => p.Price)
+                    : products.OrderBy(p => p.Price);
+            }
 
-                if (sortBy == "price")
-                {
-                    products = sortOrder == "desc"
-                        ? products.OrderByDescending(p => p.Price)
-                        : products.OrderBy(p => p.Price);
-                }
+            if (sortBy == "name")
+            {
+                products = sortOrder == "desc"
+                    ? products.OrderByDescending(p => p.Name)
+                    : products.OrderBy(p => p.Name);
+            }
 
-                if (sortBy == "name")
-                {
-                    products = sortOrder == "desc"
-                        ? products.OrderByDescending(p => p.Name)
-                        : products.OrderBy(p => p.Name);
-                }
-
-
-            return products.ToList();
+            return Task.FromResult<IReadOnlyList<Product>>(products.ToList());
         }
 
-        public Product CreateProduct(Product product)
+        public Task<Product> CreateProductAsync(Product product)
         {
             if (_products.Any(p => p.Name.Equals(
                     product.Name, StringComparison.OrdinalIgnoreCase)))
@@ -79,44 +78,47 @@ namespace NikaTechShop.Services
 
             product.Id = _products.Max(p => p.Id) + 1;
             _products.Add(product);
-            return product;
 
-           
+            return Task.FromResult(product);
         }
 
-        public bool UpdateProduct(int id, Product updatedProduct)
+        public Task<bool> UpdateProductAsync(int id, Product updatedProduct)
         {
-
-           if (_products.Any(p =>
-               p.Id != id &&
-               p.Name.Equals(updatedProduct.Name, StringComparison.OrdinalIgnoreCase)))
+            if (_products.Any(p =>
+                p.Id != id &&
+                p.Name.Equals(updatedProduct.Name, StringComparison.OrdinalIgnoreCase)))
             {
                 throw new InvalidOperationException("Product already exists.");
             }
 
-            var existingProduct = GetProductById(id);
+            var existingProduct = _products.FirstOrDefault(p => p.Id == id);
+
             if (existingProduct == null)
-                return false;
+                return Task.FromResult(false);
 
             existingProduct.Name = updatedProduct.Name;
             existingProduct.Description = updatedProduct.Description;
             existingProduct.Price = updatedProduct.Price;
             existingProduct.StockQuantity = updatedProduct.StockQuantity;
 
-            return true;
-
-            
-
+            return Task.FromResult(true);
         }
 
-        public bool DeleteProduct(int id)
+        public Task<bool> DeleteProductAsync(int id)
         {
-            var existingProduct = GetProductById(id);
+            var existingProduct = _products.FirstOrDefault(p => p.Id == id);
+
             if (existingProduct == null)
-                return false;
+                return Task.FromResult(false);
 
             _products.Remove(existingProduct);
-            return true;
+
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> DeleteProduct(int id)
+        {
+            throw new NotImplementedException();
         }
     }
 }
