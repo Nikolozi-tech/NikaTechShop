@@ -18,7 +18,7 @@ namespace NikaTechShop.Services
 
         public async Task<PagedResult<Product>> GetPagedAsync(ProductQueryParameters parameters)
         {
-            IQueryable<Product> query = _context.Products.AsNoTracking();
+            IQueryable<Product> query = _context.Products.Include(p => p.Category).AsNoTracking();
             
             // search by product name
             if (!string.IsNullOrWhiteSpace(parameters.SearchItem))
@@ -29,11 +29,9 @@ namespace NikaTechShop.Services
                  
             }
 
-            if (!string.IsNullOrWhiteSpace(parameters.Category))
+            if (parameters.CategoryId.HasValue)
             {
-                var category = parameters.Category.Trim();
-
-                query = query.Where(p => p.Category == category);
+                query = query.Where(p => p.CategoryId == parameters.CategoryId.Value);
             } 
 
             if (parameters.MinPrice.HasValue)
@@ -66,13 +64,20 @@ namespace NikaTechShop.Services
             
         public async Task<Product?> GetProductByIdAsync(int id)
         {
-            return await _context.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
-
+            return await _context.Products.Include(p => p.Category).AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
 
         }
    
         public async Task<Product> CreateProductAsync(Product product)
         {
+            var categoryExist = await _context.Categories
+                .AnyAsync(c => c.Id == product.CategoryId);
+
+            if (!categoryExist)
+            {
+                throw new ArgumentException("Invalid Category ID ");
+            }
+
             _context.Products.Add(product);
             await _context.SaveChangesAsync();
 
@@ -82,10 +87,19 @@ namespace NikaTechShop.Services
         public async Task<bool> UpdateProductAsync(int id, Product updatedProduct)
         {
             var  existingProduct =  await _context.Products.FindAsync(id);
+           
 
             if(existingProduct == null)
             {
                 return false;
+            }
+
+            var categoryExist = await _context.Categories
+                .AnyAsync(c => c.Id == existingProduct.CategoryId);
+
+            if (!categoryExist)
+            {
+                throw new ArgumentException("Invalid Category ID ");
             }
 
             existingProduct.Name = updatedProduct.Name;
@@ -93,9 +107,11 @@ namespace NikaTechShop.Services
             existingProduct.Category = updatedProduct.Category;
             existingProduct.StockQuantity = updatedProduct.StockQuantity;
             existingProduct.Price = updatedProduct.Price;
+            existingProduct.CategoryId = updatedProduct.CategoryId;
 
             await _context.SaveChangesAsync();
             return true;
+
         }
 
         public async Task<bool> DeleteProductAsync(int id)
@@ -106,6 +122,7 @@ namespace NikaTechShop.Services
                 return false;
 
             _context.Products.Remove(existingProduct);
+            await _context.SaveChangesAsync();
 
             return true;
         }

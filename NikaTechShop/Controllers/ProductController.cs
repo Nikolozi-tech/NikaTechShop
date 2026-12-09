@@ -26,8 +26,8 @@ namespace NikaTechShop.Controllers
             {
                 return NotFound();
             }
-
-            return Ok(product);
+           
+            return Ok(MapToResponse(product));
         }
         [HttpGet]
         public async Task<ActionResult<PagedResult<ProductResponse>>> GetAll([FromQuery] ProductQueryParameters parameters)
@@ -59,7 +59,7 @@ namespace NikaTechShop.Controllers
                 Description = request.Description,
                 Price = request.Price,
                 StockQuantity = request.StockQuantity,
-                Category = request.Category
+                CategoryId = request.CategoryId
             };
 
             try
@@ -73,7 +73,7 @@ namespace NikaTechShop.Controllers
                     Description = createdProduct.Description,
                     Price = createdProduct.Price,
                     StockQuantity = createdProduct.StockQuantity,
-                    Category = request.Category
+                    CategoryId = request.CategoryId
                 };
 
                 return CreatedAtAction(nameof(GetProductById),
@@ -94,7 +94,7 @@ namespace NikaTechShop.Controllers
                 Description = request.Description,
                 Price = request.Price,
                 StockQuantity = request.StockQuantity,
-                Category = request.Category
+                CategoryId = request.CategoryId
             };
 
             try
@@ -132,7 +132,8 @@ namespace NikaTechShop.Controllers
                 Description = product.Description,
                 Price = product.Price,
                 StockQuantity = product.StockQuantity,
-                Category = product.Category,
+                CategoryId = product.CategoryId,
+                CategoryName = product.Category.Name
             };
         }
     }

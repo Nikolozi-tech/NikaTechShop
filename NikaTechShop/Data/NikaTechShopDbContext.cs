@@ -11,6 +11,8 @@ namespace NikaTechShop.Data
         }
 
         public DbSet<Product> Products => Set<Product>();
+        public DbSet<Category> Categories => Set<Category>();
+
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -29,6 +31,23 @@ namespace NikaTechShop.Data
 
                 entity.Property(p => p.Price)
                 .HasPrecision(18, 2);
+
+                entity.HasOne(p => p.Category)
+                    .WithMany(c => c.Products)
+                    .HasForeignKey(p => p.CategoryId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<Category>(entity =>
+            {
+                entity.HasKey(c => c.Id);
+
+                entity.Property(c => c.Name)
+                .IsRequired()
+                .HasMaxLength(50);
+
+                entity.HasIndex(c => c.Name)
+                .IsUnique();
             });
         }
     }
