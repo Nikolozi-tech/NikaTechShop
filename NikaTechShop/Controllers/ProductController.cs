@@ -1,4 +1,5 @@
 ﻿
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NikaTechShop.DTO;
 using NikaTechShop.Models;
@@ -48,8 +49,8 @@ namespace NikaTechShop.Controllers
 
             return Ok(response);
         }
-       
 
+        [Authorize(Roles = "Admin")]
         [HttpPost]
         public async Task<IActionResult> CreateProduct(CreateProductRequest request)
         {
@@ -85,6 +86,7 @@ namespace NikaTechShop.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpPut("{id}")]
         public async Task<IActionResult> UpdateProduct(int id, UpdateProductRequest request)
         {
@@ -112,6 +114,7 @@ namespace NikaTechShop.Controllers
             }
         }
 
+        [Authorize(Roles = "Admin")]
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteProduct(int id)
         {

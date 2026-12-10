@@ -13,6 +13,8 @@ namespace NikaTechShop.Data
         public DbSet<Product> Products => Set<Product>();
         public DbSet<Category> Categories => Set<Category>();
 
+        public DbSet<User> Users => Set<User>();
+
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -49,6 +51,30 @@ namespace NikaTechShop.Data
                 entity.HasIndex(c => c.Name)
                 .IsUnique();
             });
+
+            modelBuilder.Entity<User>(entity =>
+            {
+                entity.HasKey(u => u.Id);
+
+                entity.Property(u => u.FullName)
+                .IsRequired()
+                .HasMaxLength(100);
+
+                entity.Property(u => u.Email)
+                .IsRequired()
+                .HasMaxLength(150);
+
+                entity.HasIndex(u => u.Email)
+                .IsUnique();
+
+                entity.Property(u => u.PasswordHash)
+                .IsRequired();
+
+                entity.Property(u => u.Role)
+                .IsRequired()
+                .HasMaxLength(50);
+            });
+
         }
     }
 }
