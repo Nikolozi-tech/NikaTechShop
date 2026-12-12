@@ -1,4 +1,5 @@
-﻿using NikaTechShop.DTO.Auth;
+﻿
+using NikaTechShop.DTO.Auth;
 
 namespace NikaTechShop.Services.AuthService
 {
@@ -6,5 +7,6 @@ namespace NikaTechShop.Services.AuthService
     {
         Task<AuthResponse?> RegisterAsync(RegisterRequest request);
         Task<AuthResponse?> LoginAsync(LoginRequest request);
+        Task<AuthResponse?> RefreshTokenAsync(RefreshTokenRequest request);
     }
 }
