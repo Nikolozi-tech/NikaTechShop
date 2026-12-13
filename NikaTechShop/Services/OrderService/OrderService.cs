@@ -10,12 +10,12 @@ namespace NikaTechShop.Services.OrderService
     public class OrderService : IOrderService
     {
         private readonly NikaTechShopDbContext _context;
-
-        public OrderService(NikaTechShopDbContext context)
+        private readonly ILogger<OrderService> _logger;
+        public OrderService(NikaTechShopDbContext context, ILogger<OrderService> logger)
         {
             _context = context;
+            _logger = logger;
         }
-
         
         public async Task<OrderResponse> CreateOrderAsync(int userId)
         {
@@ -25,7 +25,9 @@ namespace NikaTechShop.Services.OrderService
 
             try
             {
-                
+
+                _logger.LogInformation("User {userId} is creating an Order", userId);
+                        
                 var cart = await _context.Carts
                     .Include(c => c.Items)
                     .ThenInclude(ci => ci.Product)
@@ -100,6 +102,7 @@ namespace NikaTechShop.Services.OrderService
             }
             catch
             {
+                _logger.LogWarning("Order creation has failed for user {userId} ", userId);
                 await transaction.RollbackAsync();
                 throw;
             }

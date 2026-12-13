@@ -1,7 +1,9 @@
 ﻿
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using NikaTechShop.Data;
 using NikaTechShop.DTO;
+using NikaTechShop.Exceptions;
 using NikaTechShop.Models;
 
 namespace NikaTechShop.Services
@@ -63,8 +65,14 @@ namespace NikaTechShop.Services
             
         public async Task<Product?> GetProductByIdAsync(int id)
         {
-            return await _context.Products.Include(p => p.Category).AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+            var product =  await _context.Products.Include(p => p.Category).AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
 
+            if (product == null)
+            {
+                throw new NotFoundException("Product not Found");
+            }
+
+            return product;
         }
    
         public async Task<Product> CreateProductAsync(Product product)

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using NikaTechShop.Data;
+using NikaTechShop.Middleware;
 using NikaTechShop.Models;
 using NikaTechShop.Services;
 using NikaTechShop.Services.AuthService;
@@ -104,6 +105,7 @@ app.UseSwaggerUI();
 app.UseHttpsRedirection();
 app.UseRouting();
 
+app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 
