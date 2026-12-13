@@ -92,7 +92,7 @@ namespace NikaTechShop.Data
             modelBuilder.Entity<CartItem>(entity =>
             {
                 entity.HasOne(ci => ci.Cart)
-                .WithMany(c => c.items)
+                .WithMany(c => c.Items)
                 .HasForeignKey(ci => ci.CartId);
 
                 entity.HasOne(ci => ci.Product)

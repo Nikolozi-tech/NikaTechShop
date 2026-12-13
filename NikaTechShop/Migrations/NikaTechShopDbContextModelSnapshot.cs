@@ -249,7 +249,7 @@ namespace NikaTechShop.Migrations
             modelBuilder.Entity("NikaTechShop.Models.CartItem", b =>
                 {
                     b.HasOne("NikaTechShop.Models.Cart", "Cart")
-                        .WithMany("items")
+                        .WithMany("Items")
                         .HasForeignKey("CartId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -308,7 +308,7 @@ namespace NikaTechShop.Migrations
 
             modelBuilder.Entity("NikaTechShop.Models.Cart", b =>
                 {
-                    b.Navigation("items");
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("NikaTechShop.Models.Category", b =>

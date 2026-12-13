@@ -18,7 +18,7 @@ namespace NikaTechShop.Services.CartService
         public async Task<CartResponse> GetCartAsync(int userId)
         {
             var cart = await _context.Carts
-                .Include(c => c.items)
+                .Include(c => c.Items)
                 .ThenInclude(ci => ci.Product)
                 .FirstOrDefaultAsync(c => c.UserId == userId);
 
@@ -31,7 +31,7 @@ namespace NikaTechShop.Services.CartService
             {
                 CartId = cart.Id,
 
-                Items = cart.items.Select(ci => new CartItemResponse
+                Items = cart.Items.Select(ci => new CartItemResponse
                 {
                     ProductId = ci.ProductId,
                     ProductName = ci.Product.Name,
@@ -40,7 +40,7 @@ namespace NikaTechShop.Services.CartService
                     TotalPrice = ci.Product.Price * ci.Quantity
                 }).ToList(),
 
-                TotalAmount = cart.items.Sum(ci => ci.Product.Price * ci.Quantity)
+                TotalAmount = cart.Items.Sum(ci => ci.Product.Price * ci.Quantity)
             };
         }
 
@@ -55,7 +55,7 @@ namespace NikaTechShop.Services.CartService
             }
 
             var cart = await _context.Carts
-                .Include(c => c.items)
+                .Include(c => c.Items)
                 .FirstOrDefaultAsync(c => c.UserId == userId);
 
             if (cart == null)
@@ -69,7 +69,7 @@ namespace NikaTechShop.Services.CartService
                 await _context.SaveChangesAsync();
             }
 
-            var cartItem = cart.items
+            var cartItem = cart.Items
                 .FirstOrDefault(ci => ci.ProductId == request.ProductId);
 
             int newQuantity = (cartItem?.Quantity ?? 0) + request.Quantity;

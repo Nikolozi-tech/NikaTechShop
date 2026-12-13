@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NikaTechShop.Data;
 using NikaTechShop.DTO;
@@ -30,6 +31,7 @@ namespace NikaTechShop.Controllers
                  .ToListAsync();
             return Ok(categories);
         }
+        [Authorize(Roles = Roles.Admin)]
         [HttpPost]
         public async Task<IActionResult> Create(CreateCategoryRequest request)
         {
@@ -48,7 +50,7 @@ namespace NikaTechShop.Controllers
             _context.Categories.Add(category);
             await _context.SaveChangesAsync();
             return CreatedAtAction(
-                nameof(GetAllCategories),
+                nameof(GetCategoryById),
                 new { id = category.Id },
                 new { category.Id, category.Name });
         }
@@ -70,8 +72,8 @@ namespace NikaTechShop.Controllers
             return Ok(category);
         }
 
+        [Authorize(Roles = Roles.Admin)]
         [HttpPut("{id}")]
-
         public async Task<IActionResult> Update(int id, CreateCategoryRequest request)
         {
             var category = await _context.Categories
@@ -87,7 +89,7 @@ namespace NikaTechShop.Controllers
             var exist = await _context.Categories
                 .AnyAsync(c => c.Name == name && c.Id != id);
             if (exist)
-                return Conflict("Categoryt already exists");
+                return Conflict("Category already exists");
 
             category.Name = name;
             await _context.SaveChangesAsync();
@@ -95,6 +97,7 @@ namespace NikaTechShop.Controllers
             return NoContent();
         }
 
+        [Authorize(Roles = Roles.Admin)]
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete (int id)
         {
@@ -104,11 +107,12 @@ namespace NikaTechShop.Controllers
                 return NotFound("Category NotFound");
             }
 
-            if (category.Products.Any())
+            // category.Products is not loaded by FindAsync, so ask the database directly
+            var hasProducts = await _context.Products.AnyAsync(p => p.CategoryId == id);
+            if (hasProducts)
             {
                 return Conflict("Cannot delete category that contains product");
             }
-            
 
             _context.Categories.Remove(category);
             await _context.SaveChangesAsync();

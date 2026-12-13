@@ -50,9 +50,9 @@ builder.Services.AddDbContext<NikaTechShopDbContext>(options =>
         builder.Configuration.GetConnectionString("DefaultConnection")));
 
 
-var jwtIssuer = builder.Configuration["jwt:issuer"]!;
-var jwtAudience = builder.Configuration["jwt:audience"]!;
-var jwtKey = builder.Configuration["jwt:key"]
+var jwtIssuer = builder.Configuration["Jwt:Issuer"]!;
+var jwtAudience = builder.Configuration["Jwt:Audience"]!;
+var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT Key is missing");
 
 builder.Services
@@ -80,6 +80,17 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+if (app.Environment.IsDevelopment())
+{
+    try
+    {
+        await DbSeeder.SeedAdminAsync(app.Services, app.Configuration);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "Admin seeding failed. Is the database created and migrated?");
+    }
+}
 
 if (!app.Environment.IsDevelopment())
 {

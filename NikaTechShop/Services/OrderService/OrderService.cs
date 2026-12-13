@@ -27,19 +27,19 @@ namespace NikaTechShop.Services.OrderService
             {
                 
                 var cart = await _context.Carts
-                    .Include(c => c.items)
+                    .Include(c => c.Items)
                     .ThenInclude(ci => ci.Product)
                     .FirstOrDefaultAsync(c => c.UserId == userId);
 
                
-                if (cart == null || !cart.items.Any())
+                if (cart == null || !cart.Items.Any())
                 {
                     throw new InvalidOperationException(
                         "Cannot create an order with an empty cart.");
                 }
 
                 
-                foreach (var item in cart.items)
+                foreach (var item in cart.Items)
                 {
                     if (item.Product == null)
                     {
@@ -55,7 +55,7 @@ namespace NikaTechShop.Services.OrderService
                 }
 
                
-                decimal totalAmount = cart.items.Sum(
+                decimal totalAmount = cart.Items.Sum(
                     item => item.Product.Price * item.Quantity);
 
                
@@ -68,7 +68,7 @@ namespace NikaTechShop.Services.OrderService
                 };
 
                
-                foreach (var item in cart.items)
+                foreach (var item in cart.Items)
                 {
                     var orderItem = new OrderItem
                     {
@@ -87,7 +87,7 @@ namespace NikaTechShop.Services.OrderService
                 _context.Orders.Add(order);
 
                
-                _context.CartItems.RemoveRange(cart.items);
+                _context.CartItems.RemoveRange(cart.Items);
 
                 
                 await _context.SaveChangesAsync();

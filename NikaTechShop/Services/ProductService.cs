@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using NikaTechShop.Data;
 using NikaTechShop.DTO;
 using NikaTechShop.Models;
-using System.Reflection.Metadata.Ecma335;
 
 namespace NikaTechShop.Services
 {
@@ -56,8 +55,8 @@ namespace NikaTechShop.Services
             {
                 Items = products,
                 TotalCount = totalCount,
-                page = parameters.Page,
-                pageSize = parameters.PageSize
+                Page = parameters.Page,
+                PageSize = parameters.PageSize
             };
             
         }       
@@ -70,16 +69,13 @@ namespace NikaTechShop.Services
    
         public async Task<Product> CreateProductAsync(Product product)
         {
-            var categoryExist = await _context.Categories
-                .AnyAsync(c => c.Id == product.CategoryId);
-
-            if (!categoryExist)
-            {
-                throw new ArgumentException("Invalid Category ID ");
-            }
+            await EnsureCategoryExistsAsync(product.CategoryId);
 
             _context.Products.Add(product);
             await _context.SaveChangesAsync();
+
+            // load the category so the response can include CategoryName
+            await _context.Entry(product).Reference(p => p.Category).LoadAsync();
 
             return product;
         }
@@ -87,24 +83,18 @@ namespace NikaTechShop.Services
         public async Task<bool> UpdateProductAsync(int id, Product updatedProduct)
         {
             var  existingProduct =  await _context.Products.FindAsync(id);
-           
+
 
             if(existingProduct == null)
             {
                 return false;
             }
 
-            var categoryExist = await _context.Categories
-                .AnyAsync(c => c.Id == existingProduct.CategoryId);
-
-            if (!categoryExist)
-            {
-                throw new ArgumentException("Invalid Category ID ");
-            }
+            // validate the NEW category, not the one the product already has
+            await EnsureCategoryExistsAsync(updatedProduct.CategoryId);
 
             existingProduct.Name = updatedProduct.Name;
             existingProduct.Description = updatedProduct.Description;
-            existingProduct.Category = updatedProduct.Category;
             existingProduct.StockQuantity = updatedProduct.StockQuantity;
             existingProduct.Price = updatedProduct.Price;
             existingProduct.CategoryId = updatedProduct.CategoryId;
@@ -121,10 +111,29 @@ namespace NikaTechShop.Services
             if (existingProduct == null)
                 return false;
 
+            // OrderItem -> Product is Restrict, so the database would refuse this delete
+            var hasOrders = await _context.OrderItems.AnyAsync(oi => oi.ProductId == id);
+            if (hasOrders)
+            {
+                throw new InvalidOperationException(
+                    "Cannot delete a product that is part of an order.");
+            }
+
             _context.Products.Remove(existingProduct);
             await _context.SaveChangesAsync();
 
             return true;
+        }
+
+        private async Task EnsureCategoryExistsAsync(int categoryId)
+        {
+            var categoryExists = await _context.Categories
+                .AnyAsync(c => c.Id == categoryId);
+
+            if (!categoryExists)
+            {
+                throw new ArgumentException($"Category with ID {categoryId} does not exist.");
+            }
         }
     }
 }

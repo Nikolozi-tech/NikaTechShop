@@ -42,7 +42,7 @@ namespace NikaTechShop.Services.AuthService
             {
                 Email = email,
                 FullName = request.FullName.Trim(),
-                Role = "Customer"
+                Role = Roles.Customer
             };
 
             user.PasswordHash = _passwordHasher.HashPassword(
@@ -146,7 +146,7 @@ namespace NikaTechShop.Services.AuthService
         public async Task<AuthResponse?> RefreshTokenAsync(
             RefreshTokenRequest request)
         {
-            var principal = GetPrincipalFromExpiredToken(request.Token);
+            var principal = GetPrincipalFromToken(request.Token);
 
             if (principal == null)
                 return null;
@@ -176,7 +176,10 @@ namespace NikaTechShop.Services.AuthService
             return await GenerateTokensAsync(user);
         }
 
-        private ClaimsPrincipal? GetPrincipalFromExpiredToken(string token)
+        // Reads the user from an access token that may already be expired.
+        // The signature is still checked; only the lifetime is ignored,
+        // so the client can refresh both before and after expiry.
+        private ClaimsPrincipal? GetPrincipalFromToken(string token)
         {
             var key = _configuration["Jwt:Key"]!;
             var issuer = _configuration["Jwt:Issuer"]!;
@@ -205,8 +208,7 @@ namespace NikaTechShop.Services.AuthService
                     out var validatedToken);
 
                 if (validatedToken is not JwtSecurityToken jwtToken ||
-                    jwtToken.Header.Alg != SecurityAlgorithms.HmacSha256 ||
-                    jwtToken.ValidTo > DateTime.UtcNow)
+                    jwtToken.Header.Alg != SecurityAlgorithms.HmacSha256)
                     return null;
 
                 return principal;

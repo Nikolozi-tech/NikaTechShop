@@ -43,14 +43,14 @@ namespace NikaTechShop.Controllers
             {
                 Items = result.Items.Select(MapToResponse).ToList(),
                 TotalCount = result.TotalCount,
-                page = result.page,
-                pageSize = result.pageSize
+                Page = result.Page,
+                PageSize = result.PageSize
             };
 
             return Ok(response);
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         [HttpPost]
         public async Task<IActionResult> CreateProduct(CreateProductRequest request)
         {
@@ -67,26 +67,18 @@ namespace NikaTechShop.Controllers
             {
                 var createdProduct = await _productService.CreateProductAsync(product);
 
-                var response = new ProductResponse
-                {
-                    Id = createdProduct.Id,
-                    Name = createdProduct.Name,
-                    Description = createdProduct.Description,
-                    Price = createdProduct.Price,
-                    StockQuantity = createdProduct.StockQuantity,
-                    CategoryId = request.CategoryId
-                };
+                var response = MapToResponse(createdProduct);
 
                 return CreatedAtAction(nameof(GetProductById),
                     new { id = response.Id }, response);
             }
-            catch (InvalidOperationException ex)
+            catch (ArgumentException ex)
             {
-                return Conflict(new { message = ex.Message });
+                return BadRequest(new { message = ex.Message });
             }
         }
 
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = Roles.Admin)]
         [HttpPut("{id}")]
         public async Task<IActionResult> UpdateProduct(int id, UpdateProductRequest request)
         {
@@ -108,22 +100,29 @@ namespace NikaTechShop.Controllers
 
                 return NoContent();
             }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [Authorize(Roles = Roles.Admin)]
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteProduct(int id)
+        {
+            try
+            {
+                var deletedproduct = await _productService.DeleteProductAsync(id);
+
+                if (!deletedproduct)
+                    return NotFound();
+
+                return NoContent();
+            }
             catch (InvalidOperationException ex)
             {
                 return Conflict(new { message = ex.Message });
             }
-        }
-
-        [Authorize(Roles = "Admin")]
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> DeleteProduct(int id)
-        {
-            var deletedproduct = await _productService.DeleteProductAsync(id);
-
-            if (!deletedproduct)
-                return NotFound();
-
-            return NoContent();
         }
 
         private static ProductResponse MapToResponse(Product product)

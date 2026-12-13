@@ -4,12 +4,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NikaTechShop.Data;
 using NikaTechShop.DTO.Users;
+using NikaTechShop.Models;
+using System.Security.Claims;
 
 namespace NikaTechShop.Controllers
 {
     [ApiController]
     [Route("api/users")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = Roles.Admin)]
     public class UsersController : ControllerBase
     {
         private readonly NikaTechShopDbContext _context;
@@ -41,8 +43,13 @@ namespace NikaTechShop.Controllers
             int id,
             UpdateRoleRequest request)
         {
-            if (request.Role != "Admin" && request.Role != "Customer")
+            if (!Roles.IsValid(request.Role))
                 return BadRequest("Invalid role.");
+
+            // stops an Admin from demoting themselves and leaving the shop without any Admin
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (currentUserId == id.ToString())
+                return BadRequest("You cannot change your own role.");
 
             var user = await _context.Users.FindAsync(id);
 
