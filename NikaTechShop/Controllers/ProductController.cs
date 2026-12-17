@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NikaTechShop.DTO;
+using NikaTechShop.DTO.Common;
 using NikaTechShop.Models;
 using NikaTechShop.Services;
 
@@ -25,34 +26,42 @@ namespace NikaTechShop.Controllers
 
             if (product == null)
             {
-                return NotFound();
+                return NotFound(
+                    ApiResponse<object>.ErrorResponse(
+                        "Product not found."));
             }
-           
-            return Ok(MapToResponse(product));
+
+            return Ok(
+                ApiResponse<ProductResponse>.SuccessResponse(
+                    product,
+                    "Product retrieved successfully."));
         }
+
         [HttpGet]
-        public async Task<ActionResult<PagedResult<ProductResponse>>> GetAll([FromQuery] ProductQueryParameters parameters)
+        public async Task<IActionResult> GetAll(
+            [FromQuery] ProductQueryParameters parameters)
         {
-            if (parameters.MinPrice.HasValue && parameters.MaxPrice.HasValue && parameters.MinPrice > parameters.MaxPrice)
+            if (parameters.MinPrice.HasValue &&
+                parameters.MaxPrice.HasValue &&
+                parameters.MinPrice > parameters.MaxPrice)
             {
-                return BadRequest("Min price cannot be greater than MaxPrice");
+                return BadRequest(
+                    ApiResponse<object>.ErrorResponse(
+                        "Min price cannot be greater than MaxPrice."));
             }
 
             var result = await _productService.GetPagedAsync(parameters);
-            var response = new PagedResult<ProductResponse>
-            {
-                Items = result.Items.Select(MapToResponse).ToList(),
-                TotalCount = result.TotalCount,
-                Page = result.Page,
-                PageSize = result.PageSize
-            };
 
-            return Ok(response);
+            return Ok(
+                ApiResponse<PagedResult<ProductResponse>>.SuccessResponse(
+                    result,
+                    "Products retrieved successfully."));
         }
 
         [Authorize(Roles = Roles.Admin)]
         [HttpPost]
-        public async Task<IActionResult> CreateProduct(CreateProductRequest request)
+        public async Task<IActionResult> CreateProduct(
+            CreateProductRequest request)
         {
             var product = new Product
             {
@@ -65,22 +74,28 @@ namespace NikaTechShop.Controllers
 
             try
             {
-                var createdProduct = await _productService.CreateProductAsync(product);
+                var createdProduct =
+                    await _productService.CreateProductAsync(product);
 
-                var response = MapToResponse(createdProduct);
-
-                return CreatedAtAction(nameof(GetProductById),
-                    new { id = response.Id }, response);
+                return CreatedAtAction(
+                    nameof(GetProductById),
+                    new { id = createdProduct.Id },
+                    ApiResponse<ProductResponse>.SuccessResponse(
+                        createdProduct,
+                        "Product created successfully."));
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(
+                    ApiResponse<object>.ErrorResponse(ex.Message));
             }
         }
 
         [Authorize(Roles = Roles.Admin)]
         [HttpPut("{id}")]
-        public async Task<IActionResult> UpdateProduct(int id, UpdateProductRequest request)
+        public async Task<IActionResult> UpdateProduct(
+            int id,
+            UpdateProductRequest request)
         {
             var product = new Product
             {
@@ -93,16 +108,25 @@ namespace NikaTechShop.Controllers
 
             try
             {
-                var updatedProduct = await _productService.UpdateProductAsync(id, product);
+                var updated = await _productService
+                    .UpdateProductAsync(id, product);
 
-                if (!updatedProduct)
-                    return NotFound();
+                if (!updated)
+                {
+                    return NotFound(
+                        ApiResponse<object>.ErrorResponse(
+                            "Product not found."));
+                }
 
-                return NoContent();
+                return Ok(
+                    ApiResponse<object>.SuccessResponse(
+                        null,
+                        "Product updated successfully."));
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return BadRequest(
+                    ApiResponse<object>.ErrorResponse(ex.Message));
             }
         }
 
@@ -112,31 +136,26 @@ namespace NikaTechShop.Controllers
         {
             try
             {
-                var deletedproduct = await _productService.DeleteProductAsync(id);
+                var deleted =
+                    await _productService.DeleteProductAsync(id);
 
-                if (!deletedproduct)
-                    return NotFound();
+                if (!deleted)
+                {
+                    return NotFound(
+                        ApiResponse<object>.ErrorResponse(
+                            "Product not found."));
+                }
 
-                return NoContent();
+                return Ok(
+                    ApiResponse<object>.SuccessResponse(
+                        null,
+                        "Product deleted successfully."));
             }
             catch (InvalidOperationException ex)
             {
-                return Conflict(new { message = ex.Message });
+                return Conflict(
+                    ApiResponse<object>.ErrorResponse(ex.Message));
             }
-        }
-
-        private static ProductResponse MapToResponse(Product product)
-        {
-            return new ProductResponse
-            {
-                Id = product.Id,
-                Name = product.Name,
-                Description = product.Description,
-                Price = product.Price,
-                StockQuantity = product.StockQuantity,
-                CategoryId = product.CategoryId,
-                CategoryName = product.Category.Name
-            };
         }
     }
 }

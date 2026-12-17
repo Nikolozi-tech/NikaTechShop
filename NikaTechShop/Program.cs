@@ -1,10 +1,12 @@
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using NikaTechShop.Data;
+using NikaTechShop.DTO.Common;
 using NikaTechShop.Middleware;
 using NikaTechShop.Models;
 using NikaTechShop.Services;
@@ -16,8 +18,27 @@ using System.Text;
 var builder = WebApplication.CreateBuilder(args);
 
 
-builder.Services.AddControllersWithViews();
+builder.Services
+    .AddControllersWithViews()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var errors = context.ModelState
+                .Where(x => x.Value?.Errors.Count > 0)
+                .SelectMany(x => x.Value!.Errors)
+                .Select(x => x.ErrorMessage)
+                .ToList();
+
+            var message = string.Join(" ", errors);
+
+            return new BadRequestObjectResult(
+                ApiResponse<object>.ErrorResponse(message));
+        };
+    });
+
 builder.Services.AddEndpointsApiExplorer();
+
 
 builder.Services.AddSwaggerGen(options =>
 {
@@ -53,6 +74,7 @@ builder.Services.AddDbContext<NikaTechShopDbContext>(options =>
 
 var jwtIssuer = builder.Configuration["Jwt:Issuer"]!;
 var jwtAudience = builder.Configuration["Jwt:Audience"]!;
+
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("JWT Key is missing");
 
@@ -81,23 +103,30 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+
 if (app.Environment.IsDevelopment())
 {
     try
     {
-        await DbSeeder.SeedAdminAsync(app.Services, app.Configuration);
+        await DbSeeder.SeedAdminAsync(
+            app.Services,
+            app.Configuration);
     }
     catch (Exception ex)
     {
-        app.Logger.LogWarning(ex, "Admin seeding failed. Is the database created and migrated?");
+        app.Logger.LogError(
+            ex,
+            "Admin seeding failed. Database may not be migrated.");
     }
 }
+
 
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }
+
 
 app.UseSwagger();
 app.UseSwaggerUI();
@@ -106,10 +135,13 @@ app.UseHttpsRedirection();
 app.UseRouting();
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStaticAssets();
+
+app.MapControllers();
 
 app.MapControllerRoute(
     name: "default",

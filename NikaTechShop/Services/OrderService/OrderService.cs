@@ -16,7 +16,8 @@ namespace NikaTechShop.Services.OrderService
             _context = context;
             _logger = logger;
         }
-        
+
+
         public async Task<OrderResponse> CreateOrderAsync(int userId)
         {
             await using var transaction =
@@ -25,22 +26,21 @@ namespace NikaTechShop.Services.OrderService
 
             try
             {
+                _logger.LogInformation(
+                    "Order creation started by UserId: {UserId}",
+                    userId);
 
-                _logger.LogInformation("User {userId} is creating an Order", userId);
-                        
                 var cart = await _context.Carts
                     .Include(c => c.Items)
                     .ThenInclude(ci => ci.Product)
                     .FirstOrDefaultAsync(c => c.UserId == userId);
 
-               
                 if (cart == null || !cart.Items.Any())
                 {
                     throw new InvalidOperationException(
                         "Cannot create an order with an empty cart.");
                 }
 
-                
                 foreach (var item in cart.Items)
                 {
                     if (item.Product == null)
@@ -56,11 +56,9 @@ namespace NikaTechShop.Services.OrderService
                     }
                 }
 
-               
                 decimal totalAmount = cart.Items.Sum(
                     item => item.Product.Price * item.Quantity);
 
-               
                 var order = new Order
                 {
                     UserId = userId,
@@ -69,7 +67,6 @@ namespace NikaTechShop.Services.OrderService
                     CreatedAt = DateTime.UtcNow
                 };
 
-               
                 foreach (var item in cart.Items)
                 {
                     var orderItem = new OrderItem
@@ -82,33 +79,53 @@ namespace NikaTechShop.Services.OrderService
 
                     order.Items.Add(orderItem);
 
-                   
                     item.Product.StockQuantity -= item.Quantity;
                 }
 
                 _context.Orders.Add(order);
 
-               
                 _context.CartItems.RemoveRange(cart.Items);
 
-                
                 await _context.SaveChangesAsync();
 
-               
                 await transaction.CommitAsync();
 
-               
+                _logger.LogInformation(
+                    "Order {OrderId} successfully created by UserId: {UserId}. " +
+                    "TotalAmount: {TotalAmount}, ItemCount: {ItemCount}",
+                    order.Id,
+                    userId,
+                    order.TotalAmount,
+                    order.Items.Count);
+
                 return MapToResponse(order);
             }
-            catch
+            catch (Exception ex)
             {
-                _logger.LogWarning("Order creation has failed for user {userId} ", userId);
-                await transaction.RollbackAsync();
+                _logger.LogError(
+                    ex,
+                    "Order creation failed. UserId: {UserId}. " +
+                    "ErrorType: {ErrorType}. Reason: {Reason}",
+                    userId,
+                    ex.GetType().Name,
+                    ex.Message);
+
+                try
+                {
+                    await transaction.RollbackAsync();
+                }
+                catch (Exception rollbackException)
+                {
+                    _logger.LogError(
+                        rollbackException,
+                        "Transaction rollback failed for UserId: {UserId}",
+                        userId);
+                }
+
                 throw;
             }
         }
 
-        
         public async Task<IReadOnlyList<OrderResponse>> GetOrdersAsync(int userId)
         {
             var orders = await _context.Orders
