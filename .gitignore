@@ -363,3 +363,6 @@ MigrationBackup/
 FodyWeavers.xsd
 # Project archives (keep them out of git)
 *.zip
+
+# Local secrets for docker compose (copy .env.example to .env)
+.env

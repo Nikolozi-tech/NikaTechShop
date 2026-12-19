@@ -147,4 +147,15 @@ public class ApiBehaviorTests : IClassFixture<ApiFactory>
         Assert.Equal(2400m, order.TotalAmount);
         Assert.Equal(before!.Data!.StockQuantity - 2, after!.Data!.StockQuantity);
     }
+
+    [Fact]
+    public async Task Health_DatabaseReachable_ReturnsHealthy()
+    {
+        var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
+    }
 }

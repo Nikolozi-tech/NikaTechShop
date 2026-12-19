@@ -1,0 +1,119 @@
+# CI/CD pipeline for NikaTechShop.
+#   CI (Continuous Integration): every PR and every push to master is built and tested.
+#   CD (Continuous Delivery):    every green push to master publishes a Docker image
+#                                to GitHub Container Registry, ready to run anywhere.
+
+name: CI/CD
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  # Adds a "Run workflow" button on the Actions tab.
+  workflow_dispatch:
+
+jobs:
+  # ---------- Job 1: build the solution and run all tests ----------
+  build-and-test:
+    name: Build and test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore NikaTechShop.slnx
+
+      - name: Build
+        run: dotnet build NikaTechShop.slnx --configuration Release --no-restore
+
+      - name: Test
+        run: >
+          dotnet test NikaTechShop.slnx --configuration Release --no-build
+          --logger trx --results-directory TestResults
+
+      # Keeps the test report even when tests fail (download it from the run page).
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults
+
+  # ---------- Job 2: build the Docker image, run it, check it answers ----------
+  docker:
+    name: Docker image and smoke test
+    # Starts only when job 1 succeeded: no image from code that fails its tests.
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # needed to push the image to ghcr.io
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # CI has no real secrets for this demo, so it uses the example values.
+      - name: Create .env from the example
+        run: cp .env.example .env
+
+      - name: Build the image and start API + SQL Server
+        run: docker compose up --detach --build
+
+      - name: Wait until the API is healthy
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8080/health; then
+              echo " - API is up after $attempt attempt(s)"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "API did not become healthy in time"
+          exit 1
+
+      - name: Smoke test the running API
+        run: |
+          set -a; source .env; set +a
+          curl --fail --silent http://localhost:8080/api/products > /dev/null
+          curl --fail --silent -X POST http://localhost:8080/api/auth/login \
+            -H "Content-Type: application/json" \
+            -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" \
+            | grep --quiet '"token"'
+          echo "Products endpoint and admin login work"
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down --volumes
+
+      # ---------- CD: only for pushes to master ----------
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: |
+          # Image names must be lower case: Nikolozi-tech -> nikolozi-tech
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker tag nikatechshop-api "$IMAGE:latest"
+          docker tag nikatechshop-api "$IMAGE:${GITHUB_SHA::7}"
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:${GITHUB_SHA::7}"
+          echo "Pushed $IMAGE:latest and $IMAGE:${GITHUB_SHA::7}"
