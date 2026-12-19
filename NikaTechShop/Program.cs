@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -95,24 +95,17 @@ builder.Services
 
 builder.Services.AddAuthorization();
 
+// /health answers "Healthy" when the app is up AND can reach the database.
+// Docker, CI and monitoring tools use it to know the app is ready.
+builder.Services
+    .AddHealthChecks()
+    .AddDbContextCheck<NikaTechShopDbContext>("database");
+
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-{
-    try
-    {
-        await DbSeeder.SeedAdminAsync(
-            app.Services,
-            app.Configuration);
-    }
-    catch (Exception ex)
-    {
-        app.Logger.LogError(
-            ex,
-            "Admin seeding failed. Database may not be migrated.");
-    }
-}
-else
+await app.InitializeDatabaseAsync();
+
+if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
 }
@@ -130,6 +123,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health");
 
 app.Run();
 
