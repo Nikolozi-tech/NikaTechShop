@@ -1,9 +1,11 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using NikaTechShop.Data;
-using NikaTechShop.DTO;
+using NikaTechShop.DTO.Categories;
+using NikaTechShop.DTO.Common;
+using NikaTechShop.DTO.Products;
 using NikaTechShop.Models;
+using NikaTechShop.Services.Categories;
+using NikaTechShop.Services.Products;
 
 namespace NikaTechShop.Controllers
 {
@@ -11,142 +13,89 @@ namespace NikaTechShop.Controllers
     [Route("api/[controller]")]
     public class CategoriesController : ControllerBase
     {
-        private readonly NikaTechShopDbContext _context;
+        private readonly ICategoryService _categoryService;
+        private readonly IProductService _productService;
 
-        public CategoriesController (NikaTechShopDbContext context)
+        public CategoriesController(
+            ICategoryService categoryService,
+            IProductService productService)
         {
-             _context = context;
+            _categoryService = categoryService;
+            _productService = productService;
         }
+
         [HttpGet]
         public async Task<IActionResult> GetAllCategories()
         {
-            var categories = await _context.Categories
-                .AsNoTracking()
-                 .Select(c => new
-                 {
-                     c.Id,
-                     c.Name
+            var categories = await _categoryService.GetAllAsync();
 
-                 })
-                 .ToListAsync();
-            return Ok(categories);
+            return Ok(ApiResponse<IReadOnlyList<CategoryResponse>>.SuccessResponse(
+                categories,
+                "Categories retrieved successfully."));
         }
+
+        [HttpGet("{id:int}")]
+        public async Task<IActionResult> GetCategoryById(int id)
+        {
+            var category = await _categoryService.GetByIdAsync(id);
+
+            return Ok(ApiResponse<CategoryResponse>.SuccessResponse(
+                category,
+                "Category retrieved successfully."));
+        }
+
+        // Reuses the product search instead of a second copy of the query,
+        // so this endpoint gets paging and filters too.
+        [HttpGet("{id:int}/products")]
+        public async Task<IActionResult> GetCategoryProducts(
+            int id,
+            [FromQuery] ProductQueryParameters parameters)
+        {
+            await _categoryService.GetByIdAsync(id);
+
+            parameters.CategoryId = id;
+
+            var products = await _productService.GetPagedAsync(parameters);
+
+            return Ok(ApiResponse<PagedResult<ProductResponse>>.SuccessResponse(
+                products,
+                "Products retrieved successfully."));
+        }
+
         [Authorize(Roles = Roles.Admin)]
         [HttpPost]
-        public async Task<IActionResult> Create(CreateCategoryRequest request)
+        public async Task<IActionResult> Create(CategoryRequest request)
         {
-            var name = request.Name.Trim();
-            var exists =  await _context.Categories.AnyAsync(c => c.Name == name);
-            if (exists)
-            {
-                return Conflict("Category already exists");
-            }
+            var category = await _categoryService.CreateAsync(request);
 
-            var category = new Category
-            {
-                Name = name
-            };
-
-            _context.Categories.Add(category);
-            await _context.SaveChangesAsync();
             return CreatedAtAction(
                 nameof(GetCategoryById),
                 new { id = category.Id },
-                new { category.Id, category.Name });
-        }
-
-        [HttpGet("{id}")] 
-
-        public async Task<IActionResult> GetCategoryById( int id)
-        {
-            var category = await _context.Categories
-                .AsNoTracking()
-                .Where(c => c.Id == id)
-                .Select(c => new { c.Id, c.Name })
-                .FirstOrDefaultAsync();
-
-                if (category == null)
-            {
-                return NotFound("Category was not Found");
-            }
-            return Ok(category);
+                ApiResponse<CategoryResponse>.SuccessResponse(
+                    category,
+                    "Category created successfully."));
         }
 
         [Authorize(Roles = Roles.Admin)]
-        [HttpPut("{id}")]
-        public async Task<IActionResult> Update(int id, CreateCategoryRequest request)
+        [HttpPut("{id:int}")]
+        public async Task<IActionResult> Update(int id, CategoryRequest request)
         {
-            var category = await _context.Categories
-                .FindAsync(id);
+            var category = await _categoryService.UpdateAsync(id, request);
 
-            if (category == null)
-            {
-                return NotFound("Category not found");
-            }
-
-            var name = request.Name.Trim();
-
-            var exist = await _context.Categories
-                .AnyAsync(c => c.Name == name && c.Id != id);
-            if (exist)
-                return Conflict("Category already exists");
-
-            category.Name = name;
-            await _context.SaveChangesAsync();
-
-            return NoContent();
+            return Ok(ApiResponse<CategoryResponse>.SuccessResponse(
+                category,
+                "Category updated successfully."));
         }
 
         [Authorize(Roles = Roles.Admin)]
-        [HttpDelete("{id}")]
-        public async Task<IActionResult> Delete (int id)
+        [HttpDelete("{id:int}")]
+        public async Task<IActionResult> Delete(int id)
         {
-            var category = await _context.Categories.FindAsync(id);
-            if (category == null)
-            {
-                return NotFound("Category NotFound");
-            }
+            await _categoryService.DeleteAsync(id);
 
-            // category.Products is not loaded by FindAsync, so ask the database directly
-            var hasProducts = await _context.Products.AnyAsync(p => p.CategoryId == id);
-            if (hasProducts)
-            {
-                return Conflict("Cannot delete category that contains product");
-            }
-
-            _context.Categories.Remove(category);
-            await _context.SaveChangesAsync();
-
-            return NoContent();
+            return Ok(ApiResponse<object>.SuccessResponse(
+                null,
+                "Category deleted successfully."));
         }
-
-        [HttpGet("{id}/product")]
-        public async Task<IActionResult>  GetCategoryProducts(int id)
-        {
-            var CategoryExists =  await _context.Categories.AnyAsync(c => c.Id == id);
-            if ( !CategoryExists)
-            {
-                return NotFound("Category doesnt exist");
-            }
-
-            var products = await _context.Products
-                .Where(p => p.CategoryId == id)
-                .Select(p => new ProductResponse
-                {
-                    Id = p.Id,
-                    Name = p.Name,
-                    Price = p.Price,
-                    CategoryId = p.CategoryId,
-                    CategoryName = p.Category.Name,
-                    Description = p.Description,
-                    StockQuantity = p.StockQuantity
-                })
-                .AsNoTracking()
-                .ToListAsync();
-
-            return Ok(products);
-
-        }
-
     }
 }

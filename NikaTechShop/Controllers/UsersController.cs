@@ -1,66 +1,43 @@
-﻿
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using NikaTechShop.Data;
+using NikaTechShop.DTO.Common;
 using NikaTechShop.DTO.Users;
+using NikaTechShop.Extensions;
 using NikaTechShop.Models;
-using System.Security.Claims;
+using NikaTechShop.Services.Users;
 
 namespace NikaTechShop.Controllers
 {
     [ApiController]
-    [Route("api/users")]
+    [Route("api/[controller]")]
     [Authorize(Roles = Roles.Admin)]
     public class UsersController : ControllerBase
     {
-        private readonly NikaTechShopDbContext _context;
+        private readonly IUserService _userService;
 
-        public UsersController(NikaTechShopDbContext context)
+        public UsersController(IUserService userService)
         {
-            _context = context;
+            _userService = userService;
         }
 
         [HttpGet]
         public async Task<IActionResult> GetUsers()
         {
-            var users = await _context.Users
-                .Select(u => new
-                {
-                    u.Id,
-                    u.FullName,
-                    u.Email,
-                    u.Role,
-                    u.CreatedAt
-                })
-                .ToListAsync();
+            var users = await _userService.GetAllAsync();
 
-            return Ok(users);
+            return Ok(ApiResponse<IReadOnlyList<UserResponse>>.SuccessResponse(
+                users,
+                "Users retrieved successfully."));
         }
 
-        [HttpPut("{id}/role")]
-        public async Task<IActionResult> UpdateUserRole(
-            int id,
-            UpdateRoleRequest request)
+        [HttpPut("{id:int}/role")]
+        public async Task<IActionResult> UpdateUserRole(int id, UpdateRoleRequest request)
         {
-            if (!Roles.IsValid(request.Role))
-                return BadRequest("Invalid role.");
+            var user = await _userService.UpdateRoleAsync(id, request.Role, User.GetUserId());
 
-            // stops an Admin from demoting themselves and leaving the shop without any Admin
-            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (currentUserId == id.ToString())
-                return BadRequest("You cannot change your own role.");
-
-            var user = await _context.Users.FindAsync(id);
-
-            if (user == null)
-                return NotFound("User not found.");
-
-            user.Role = request.Role;
-
-            await _context.SaveChangesAsync();
-
-            return Ok("User role updated successfully.");
+            return Ok(ApiResponse<UserResponse>.SuccessResponse(
+                user,
+                "User role updated successfully."));
         }
     }
 }

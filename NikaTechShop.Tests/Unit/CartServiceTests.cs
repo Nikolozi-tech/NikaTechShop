@@ -1,5 +1,6 @@
-using NikaTechShop.DTO.Cart;
-using NikaTechShop.Services.CartService;
+using NikaTechShop.DTO.Carts;
+using NikaTechShop.Exceptions;
+using NikaTechShop.Services.Carts;
 using NikaTechShop.Tests.Infrastructure;
 
 namespace NikaTechShop.Tests.Unit;
@@ -30,16 +31,14 @@ public class CartServiceTests : IDisposable
         var category = await _db.AddCategoryAsync();
         var product = await _db.AddProductAsync(category.Id, "Laptop", 1000m, 10);
 
-        var added = await CreateService().AddToCartAsync(user.Id, Request(product.Id, 2));
+        var cart = await CreateService().AddToCartAsync(user.Id, Request(product.Id, 2));
 
-        Assert.True(added);
-
-        var cart = await CreateService().GetCartAsync(user.Id);
         var item = Assert.Single(cart.Items);
 
         Assert.Equal(product.Id, item.ProductId);
         Assert.Equal("Laptop", item.ProductName);
         Assert.Equal(2, item.Quantity);
+        Assert.Equal(2000m, item.TotalPrice);
         Assert.Equal(2000m, cart.TotalAmount);
     }
 
@@ -51,60 +50,68 @@ public class CartServiceTests : IDisposable
         var product = await _db.AddProductAsync(category.Id, stock: 10);
 
         await CreateService().AddToCartAsync(user.Id, Request(product.Id, 2));
-        var added = await CreateService().AddToCartAsync(user.Id, Request(product.Id, 3));
+        var cart = await CreateService().AddToCartAsync(user.Id, Request(product.Id, 3));
 
-        Assert.True(added);
-
-        var cart = await CreateService().GetCartAsync(user.Id);
         var item = Assert.Single(cart.Items);
 
         Assert.Equal(5, item.Quantity);
     }
 
     [Fact]
-    public async Task AddToCart_NonExistingProduct_ReturnsFalseAndCartStaysEmpty()
+    public async Task AddToCart_NonExistingProduct_ThrowsNotFoundAndCartStaysEmpty()
     {
         var user = await _db.AddUserAsync();
 
-        var added = await CreateService().AddToCartAsync(user.Id, Request(999, 1));
-
-        Assert.False(added);
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => CreateService().AddToCartAsync(user.Id, Request(999, 1)));
 
         var cart = await CreateService().GetCartAsync(user.Id);
         Assert.Empty(cart.Items);
     }
 
     [Fact]
-    public async Task AddToCart_NotEnoughStock_ReturnsFalseAndCartStaysEmpty()
+    public async Task AddToCart_NotEnoughStock_ThrowsBadRequestAndCartStaysEmpty()
     {
         var user = await _db.AddUserAsync();
         var category = await _db.AddCategoryAsync();
         var product = await _db.AddProductAsync(category.Id, stock: 3);
 
-        var added = await CreateService().AddToCartAsync(user.Id, Request(product.Id, 5));
-
-        Assert.False(added);
+        await Assert.ThrowsAsync<BadRequestException>(
+            () => CreateService().AddToCartAsync(user.Id, Request(product.Id, 5)));
 
         var cart = await CreateService().GetCartAsync(user.Id);
         Assert.Empty(cart.Items);
     }
 
     [Fact]
-    public async Task AddToCart_TotalQuantityExceedsStock_ReturnsFalseAndKeepsQuantity()
+    public async Task AddToCart_TotalQuantityExceedsStock_ThrowsBadRequestAndKeepsQuantity()
     {
         var user = await _db.AddUserAsync();
         var category = await _db.AddCategoryAsync();
         var product = await _db.AddProductAsync(category.Id, stock: 3);
 
         await CreateService().AddToCartAsync(user.Id, Request(product.Id, 2));
-        var added = await CreateService().AddToCartAsync(user.Id, Request(product.Id, 2));
 
-        Assert.False(added);
+        await Assert.ThrowsAsync<BadRequestException>(
+            () => CreateService().AddToCartAsync(user.Id, Request(product.Id, 2)));
 
         var cart = await CreateService().GetCartAsync(user.Id);
         var item = Assert.Single(cart.Items);
 
         Assert.Equal(2, item.Quantity);
+    }
+
+    [Fact]
+    public async Task UpdateCartItem_MoreThanStock_ThrowsBadRequest()
+    {
+        var user = await _db.AddUserAsync();
+        var category = await _db.AddCategoryAsync();
+        var product = await _db.AddProductAsync(category.Id, stock: 4);
+
+        await CreateService().AddToCartAsync(user.Id, Request(product.Id, 1));
+
+        await Assert.ThrowsAsync<BadRequestException>(
+            () => CreateService().UpdateCartItemAsync(user.Id, product.Id, 5));
     }
 
     [Fact]
@@ -116,24 +123,20 @@ public class CartServiceTests : IDisposable
 
         await CreateService().AddToCartAsync(user.Id, Request(product.Id, 1));
 
-        var removed = await CreateService().RemoveCartItemAsync(user.Id, product.Id);
+        var cart = await CreateService().RemoveCartItemAsync(user.Id, product.Id);
 
-        Assert.True(removed);
-
-        var cart = await CreateService().GetCartAsync(user.Id);
         Assert.Empty(cart.Items);
     }
 
     [Fact]
-    public async Task RemoveCartItem_ItemNotInCart_ReturnsFalse()
+    public async Task RemoveCartItem_ItemNotInCart_ThrowsNotFound()
     {
         var user = await _db.AddUserAsync();
         var category = await _db.AddCategoryAsync();
         var product = await _db.AddProductAsync(category.Id);
 
-        var removed = await CreateService().RemoveCartItemAsync(user.Id, product.Id);
-
-        Assert.False(removed);
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => CreateService().RemoveCartItemAsync(user.Id, product.Id));
     }
 
     [Fact]

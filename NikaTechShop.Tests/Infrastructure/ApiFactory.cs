@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NikaTechShop.Data;
 using NikaTechShop.DTO.Auth;
+using NikaTechShop.DTO.Common;
 using NikaTechShop.Models;
 
 namespace NikaTechShop.Tests.Infrastructure;
@@ -87,10 +88,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
         response.EnsureSuccessStatusCode();
 
-        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
+        // Every endpoint wraps its result in ApiResponse, so the token is inside Data.
+        var auth = await response.Content.ReadFromJsonAsync<ApiResponse<AuthResponse>>();
 
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", auth!.Token);
+            new AuthenticationHeaderValue("Bearer", auth!.Data!.Token);
 
         return client;
     }

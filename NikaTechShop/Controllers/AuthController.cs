@@ -1,9 +1,11 @@
-﻿
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NikaTechShop.DTO.Auth;
-using NikaTechShop.Services.AuthService;
-
+using NikaTechShop.DTO.Common;
+using NikaTechShop.DTO.Users;
+using NikaTechShop.Extensions;
+using NikaTechShop.Services.Auth;
+using NikaTechShop.Services.Users;
 
 namespace NikaTechShop.Controllers
 {
@@ -12,10 +14,12 @@ namespace NikaTechShop.Controllers
     public class AuthController : ControllerBase
     {
         private readonly IAuthService _authService;
+        private readonly IUserService _userService;
 
-        public AuthController(IAuthService authService)
+        public AuthController(IAuthService authService, IUserService userService)
         {
             _authService = authService;
+            _userService = userService;
         }
 
         [HttpPost("register")]
@@ -23,10 +27,9 @@ namespace NikaTechShop.Controllers
         {
             var result = await _authService.RegisterAsync(request);
 
-            if (result == null)
-                return Conflict("Email already exists.");
-
-            return Ok(result);
+            return Ok(ApiResponse<AuthResponse>.SuccessResponse(
+                result,
+                "User registered successfully."));
         }
 
         [HttpPost("login")]
@@ -34,23 +37,9 @@ namespace NikaTechShop.Controllers
         {
             var result = await _authService.LoginAsync(request);
 
-            if (result == null)
-                return Unauthorized("Invalid email or password.");
-
-            return Ok(result);
-        }
-
-        [Authorize]
-        [HttpGet("me")]
-        public IActionResult GetCurrentUser()
-        {
-            return Ok(new
-            {
-                Id = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                FullName = User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value,
-                Email = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value,
-                Role = User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
-            });
+            return Ok(ApiResponse<AuthResponse>.SuccessResponse(
+                result,
+                "Logged in successfully."));
         }
 
         [HttpPost("refresh")]
@@ -58,10 +47,22 @@ namespace NikaTechShop.Controllers
         {
             var result = await _authService.RefreshTokenAsync(request);
 
-            if (result == null)
-                return Unauthorized("Invalid or expired refresh token.");
+            return Ok(ApiResponse<AuthResponse>.SuccessResponse(
+                result,
+                "Token refreshed successfully."));
+        }
 
-            return Ok(result);
+        // Reads the user from the database, not from the token,
+        // so a role change is visible here right away.
+        [Authorize]
+        [HttpGet("me")]
+        public async Task<IActionResult> GetCurrentUser()
+        {
+            var user = await _userService.GetByIdAsync(User.GetUserId());
+
+            return Ok(ApiResponse<UserResponse>.SuccessResponse(
+                user,
+                "Current user retrieved successfully."));
         }
     }
 }

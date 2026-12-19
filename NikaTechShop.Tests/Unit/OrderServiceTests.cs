@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using NikaTechShop.Services.OrderService;
+using NikaTechShop.Exceptions;
+using NikaTechShop.Services.Orders;
+using NikaTechShop.Services.Products;
 using NikaTechShop.Tests.Infrastructure;
 
 namespace NikaTechShop.Tests.Unit;
@@ -20,11 +22,11 @@ public class OrderServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateOrder_UserHasNoCart_ThrowsInvalidOperationException()
+    public async Task CreateOrder_UserHasNoCart_ThrowsBadRequest()
     {
         var user = await _db.AddUserAsync();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<BadRequestException>(
             () => CreateService().CreateOrderAsync(user.Id));
 
         await using var verification = _db.CreateContext();
@@ -32,12 +34,12 @@ public class OrderServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateOrder_EmptyCart_ThrowsInvalidOperationException()
+    public async Task CreateOrder_EmptyCart_ThrowsBadRequest()
     {
         var user = await _db.AddUserAsync();
         await _db.AddEmptyCartAsync(user.Id);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<BadRequestException>(
             () => CreateService().CreateOrderAsync(user.Id));
 
         await using var verification = _db.CreateContext();
@@ -82,7 +84,6 @@ public class OrderServiceTests : IDisposable
 
         var loaded = await CreateService().GetOrderByIdAsync(order.OrderId, user.Id);
 
-        Assert.NotNull(loaded);
         var item = Assert.Single(loaded.Items);
 
         Assert.Equal(100m, item.UnitPrice);
@@ -139,7 +140,7 @@ public class OrderServiceTests : IDisposable
         await _db.AddCartItemAsync(user.Id, scarce.Id, 4);
         await _db.SetProductStockAsync(scarce.Id, 1);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<BadRequestException>(
             () => CreateService().CreateOrderAsync(user.Id));
 
         await using var verification = _db.CreateContext();
@@ -183,5 +184,39 @@ public class OrderServiceTests : IDisposable
 
         Assert.Equal(10, keyboardStored.StockQuantity);
         Assert.Equal(8, monitorStored.StockQuantity);
+    }
+
+    [Fact]
+    public async Task GetOrderById_OrderOfAnotherUser_ThrowsNotFound()
+    {
+        var owner = await _db.AddUserAsync("owner@test.local");
+        var stranger = await _db.AddUserAsync("stranger@test.local");
+        var category = await _db.AddCategoryAsync();
+        var product = await _db.AddProductAsync(category.Id);
+
+        await _db.AddCartItemAsync(owner.Id, product.Id, 1);
+        var order = await CreateService().CreateOrderAsync(owner.Id);
+
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => CreateService().GetOrderByIdAsync(order.OrderId, stranger.Id));
+    }
+
+    [Fact]
+    public async Task GetOrderById_AfterProductIsDeleted_StillReturnsOrder()
+    {
+        var user = await _db.AddUserAsync();
+        var category = await _db.AddCategoryAsync();
+        var product = await _db.AddProductAsync(category.Id, "Laptop", 100m, 10);
+
+        await _db.AddCartItemAsync(user.Id, product.Id, 1);
+        var order = await CreateService().CreateOrderAsync(user.Id);
+
+        await new ProductService(_db.CreateContext()).DeleteAsync(product.Id);
+
+        var loaded = await CreateService().GetOrderByIdAsync(order.OrderId, user.Id);
+        var item = Assert.Single(loaded.Items);
+
+        Assert.Equal("Laptop", item.ProductName);
+        Assert.Equal("Pending", loaded.Status);
     }
 }
