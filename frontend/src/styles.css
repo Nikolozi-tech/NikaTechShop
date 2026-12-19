@@ -1,0 +1,63 @@
+/* Small additions on top of Bootstrap 5. */
+
+body {
+  background-color: #f4f6f9;
+}
+
+/* Products have no pictures in the API: a coloured box with a category icon instead. */
+.product-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 150px;
+  background: linear-gradient(135deg, #e7f0ff 0%, #f3e8ff 100%);
+  color: #3d5afe;
+  font-size: 3.5rem;
+  border-top-left-radius: var(--bs-card-inner-border-radius);
+  border-top-right-radius: var(--bs-card-inner-border-radius);
+}
+
+.product-thumb-lg {
+  height: 100%;
+  min-height: 320px;
+  font-size: 7rem;
+  border-radius: var(--bs-card-inner-border-radius) 0 0 var(--bs-card-inner-border-radius);
+}
+
+@media (max-width: 767.98px) {
+  .product-thumb-lg {
+    min-height: 200px;
+    border-radius: var(--bs-card-inner-border-radius) var(--bs-card-inner-border-radius) 0 0;
+  }
+}
+
+.product-card {
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.product-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.1) !important;
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.search-box {
+  max-width: 280px;
+}
+
+.api-activity {
+  width: 440px !important;
+  max-width: 100vw;
+}
+
+.toast-container {
+  z-index: 1100;
+}

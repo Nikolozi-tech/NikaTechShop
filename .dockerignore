@@ -16,6 +16,9 @@
 # Tests are run by CI, not shipped in the image
 NikaTechShop.Tests/
 
+# The frontend has its own image (frontend/Dockerfile)
+frontend/
+
 # Local secrets and developer-only settings
 .env
 **/appsettings.Development.json

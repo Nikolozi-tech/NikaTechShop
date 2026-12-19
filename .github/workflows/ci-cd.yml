@@ -47,11 +47,39 @@ jobs:
           name: test-results
           path: TestResults
 
-  # ---------- Job 2: build the Docker image, run it, check it answers ----------
+  # ---------- Job 2: type-check and build the React frontend ----------
+  # Runs at the same time as job 1.
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # "npm ci" installs exactly what package-lock.json lists.
+      - name: Install packages
+        run: npm ci
+
+      # Fails on TypeScript errors (tsc), then builds the files nginx serves.
+      - name: Type-check and build
+        run: npm run build
+
+  # ---------- Job 3: build the Docker images, run them, check they answer ----------
   docker:
     name: Docker image and smoke test
-    # Starts only when job 1 succeeded: no image from code that fails its tests.
-    needs: build-and-test
+    # Starts only when jobs 1 and 2 succeeded: no image from code that fails its checks.
+    needs: [build-and-test, frontend]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -65,7 +93,7 @@ jobs:
       - name: Create .env from the example
         run: cp .env.example .env
 
-      - name: Build the image and start API + SQL Server
+      - name: Build the images and start SQL Server, API and frontend
         run: docker compose up --detach --build
 
       - name: Wait until the API is healthy
@@ -89,6 +117,10 @@ jobs:
             -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" \
             | grep --quiet '"token"'
           echo "Products endpoint and admin login work"
+          # The frontend container serves the React app and forwards /api to the API.
+          curl --fail --silent http://localhost:3000/ | grep --quiet '<div id="root">'
+          curl --fail --silent http://localhost:3000/api/products > /dev/null
+          echo "Frontend and its /api proxy work"
 
       - name: Show container logs
         if: failure()

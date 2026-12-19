@@ -47,5 +47,16 @@ services:
       # Open http://localhost:8080/swagger
       - "8080:8080"
 
+  # The React frontend (frontend/Dockerfile): nginx serves the site and
+  # forwards /api, /health and /swagger to the api service.
+  web:
+    build: ./frontend
+    image: nikatechshop-web
+    depends_on:
+      - api
+    ports:
+      # Open http://localhost:3000
+      - "3000:80"
+
 volumes:
   sqldata:
