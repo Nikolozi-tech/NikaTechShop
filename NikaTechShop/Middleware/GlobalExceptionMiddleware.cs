@@ -1,5 +1,6 @@
-﻿
-using System.Text.Json;
+using System.Security.Claims;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using NikaTechShop.DTO.Common;
 using NikaTechShop.Exceptions;
 
@@ -24,66 +25,81 @@ namespace NikaTechShop.Middleware
             {
                 await _next(context);
             }
-            catch (NotFoundException ex)
+            // If the response has already started it cannot be replaced,
+            // so the exception goes up unchanged and keeps its stack trace.
+            catch (Exception ex) when (!context.Response.HasStarted)
             {
-                await HandleExceptionAsync(
-                    context, ex, StatusCodes.Status404NotFound);
-            }
-            catch (BadRequestException ex)
-            {
-                await HandleExceptionAsync(
-                    context, ex, StatusCodes.Status400BadRequest);
-            }
-            catch (Exception ex)
-            {
-                await HandleExceptionAsync(
-                    context, ex, StatusCodes.Status500InternalServerError);
+                await HandleExceptionAsync(context, ex);
             }
         }
 
-        private async Task HandleExceptionAsync(
-            HttpContext context,
-            Exception exception,
-            int statusCode)
+        private async Task HandleExceptionAsync(HttpContext context, Exception exception)
         {
-            var userId = context.User?
-                .FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var (statusCode, message) = MapException(exception);
+
+            var userId = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                ?? "Anonymous";
 
             var endpoint = context.GetEndpoint()?.DisplayName
                 ?? "Unknown endpoint";
 
-            var logLevel = statusCode == 500
-                ? LogLevel.Error
-                : LogLevel.Warning;
-
-            _logger.Log(
-                logLevel,
-                exception,
-                "Request failed. StatusCode: {StatusCode}, " +
-                "Method: {Method}, Path: {Path}, Endpoint: {Endpoint}, " +
-                "UserId: {UserId}, ErrorType: {ErrorType}, Reason: {Reason}",
-                statusCode,
-                context.Request.Method,
-                context.Request.Path,
-                endpoint,
-                userId ?? "Anonymous",
-                exception.GetType().Name,
-                exception.Message);
-
-            if (context.Response.HasStarted)
-                throw exception;
+            if (statusCode >= StatusCodes.Status500InternalServerError)
+            {
+                _logger.LogError(
+                    exception,
+                    "Unhandled error. Method: {Method}, Path: {Path}, " +
+                    "Endpoint: {Endpoint}, UserId: {UserId}",
+                    context.Request.Method,
+                    context.Request.Path,
+                    endpoint,
+                    userId);
+            }
+            else
+            {
+                // An expected error caused by the request: a warning without a stack trace is enough.
+                _logger.LogWarning(
+                    "Request failed. StatusCode: {StatusCode}, Method: {Method}, " +
+                    "Path: {Path}, Endpoint: {Endpoint}, UserId: {UserId}, " +
+                    "ErrorType: {ErrorType}, Reason: {Reason}",
+                    statusCode,
+                    context.Request.Method,
+                    context.Request.Path,
+                    endpoint,
+                    userId,
+                    exception.GetType().Name,
+                    exception.Message);
+            }
 
             context.Response.Clear();
             context.Response.StatusCode = statusCode;
-            context.Response.ContentType = "application/json";
 
-            var response = ApiResponse<object>.ErrorResponse(
-                statusCode == 500
-                    ? "An unexpected error occurred."
-                    : exception.Message);
+            // WriteAsJsonAsync uses the same JSON settings as the controllers (camelCase).
+            // JsonSerializer.Serialize with default options would write PascalCase.
+            await context.Response.WriteAsJsonAsync(
+                ApiResponse<object>.ErrorResponse(message));
+        }
 
-            await context.Response.WriteAsync(
-                JsonSerializer.Serialize(response));
+        private static (int StatusCode, string Message) MapException(Exception exception)
+        {
+            return exception switch
+            {
+                AppException appException =>
+                    (appException.StatusCode, appException.Message),
+
+                // Product.StockQuantity is a concurrency token: two requests changed the same row.
+                DbUpdateConcurrencyException =>
+                    (StatusCodes.Status409Conflict,
+                     "The data was changed by another request. Please reload and try again."),
+
+                // SQL Server unique index violation (2601, 2627), e.g. two registrations with one email at once.
+                DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } } =>
+                    (StatusCodes.Status409Conflict,
+                     "A record with the same unique value already exists."),
+
+                // Never send internal error details to the client.
+                _ => (StatusCodes.Status500InternalServerError,
+                      "An unexpected error occurred.")
+            };
         }
     }
 }

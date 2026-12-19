@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using NikaTechShop.DTO;
-using NikaTechShop.Models;
-using NikaTechShop.Services;
+using NikaTechShop.DTO.Products;
+using NikaTechShop.Exceptions;
+using NikaTechShop.Services.Products;
 using NikaTechShop.Tests.Infrastructure;
 
 namespace NikaTechShop.Tests.Unit;
@@ -20,15 +20,30 @@ public class ProductServiceTests : IDisposable
         return new ProductService(_db.CreateContext());
     }
 
+    private static ProductRequest Request(
+        int categoryId,
+        string name = "Headset",
+        decimal price = 89.90m,
+        int stock = 15)
+    {
+        return new ProductRequest
+        {
+            Name = name,
+            Description = "Wireless headset",
+            Price = price,
+            StockQuantity = stock,
+            CategoryId = categoryId
+        };
+    }
+
     [Fact]
     public async Task GetById_ExistingProduct_ReturnsProduct()
     {
         var category = await _db.AddCategoryAsync("Laptops");
         var product = await _db.AddProductAsync(category.Id, "Dell XPS", 1500m, 7);
 
-        var result = await CreateService().GetProductByIdAsync(product.Id);
+        var result = await CreateService().GetByIdAsync(product.Id);
 
-        Assert.NotNull(result);
         Assert.Equal(product.Id, result.Id);
         Assert.Equal("Dell XPS", result.Name);
         Assert.Equal(1500m, result.Price);
@@ -38,11 +53,10 @@ public class ProductServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetById_NonExistingProduct_ReturnsNull()
+    public async Task GetById_NonExistingProduct_ThrowsNotFound()
     {
-        var result = await CreateService().GetProductByIdAsync(999);
-
-        Assert.Null(result);
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => CreateService().GetByIdAsync(999));
     }
 
     [Fact]
@@ -63,20 +77,31 @@ public class ProductServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Create_NewProduct_IsSavedToDatabase()
+    public async Task GetAll_SearchAndPriceFilter_ReturnsOnlyMatchingProducts()
+    {
+        var category = await _db.AddCategoryAsync("Accessories");
+        await _db.AddProductAsync(category.Id, "Gaming Mouse", 80m, 10);
+        await _db.AddProductAsync(category.Id, "Office Mouse", 15m, 10);
+        await _db.AddProductAsync(category.Id, "Keyboard", 60m, 10);
+
+        var result = await CreateService().GetPagedAsync(new ProductQueryParameters
+        {
+            Search = "Mouse",
+            MinPrice = 50m
+        });
+
+        var item = Assert.Single(result.Items);
+        Assert.Equal("Gaming Mouse", item.Name);
+    }
+
+    [Fact]
+    public async Task Create_NewProduct_IsSavedAndReturnedWithCategoryName()
     {
         var category = await _db.AddCategoryAsync("Accessories");
 
-        var product = new Product
-        {
-            Name = "Headset",
-            Description = "Wireless headset",
-            Price = 89.90m,
-            StockQuantity = 15,
-            CategoryId = category.Id
-        };
+        var created = await CreateService().CreateAsync(Request(category.Id));
 
-        var created = await CreateService().CreateProductAsync(product);
+        Assert.Equal("Accessories", created.CategoryName);
 
         await using var verification = _db.CreateContext();
         var stored = await verification.Products.SingleAsync(p => p.Id == created.Id);
@@ -89,19 +114,10 @@ public class ProductServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Create_NonExistingCategory_ThrowsArgumentException()
+    public async Task Create_NonExistingCategory_ThrowsBadRequest()
     {
-        var product = new Product
-        {
-            Name = "Headset",
-            Description = "Wireless headset",
-            Price = 89.90m,
-            StockQuantity = 15,
-            CategoryId = 999
-        };
-
-        await Assert.ThrowsAsync<ArgumentException>(
-            () => CreateService().CreateProductAsync(product));
+        await Assert.ThrowsAsync<BadRequestException>(
+            () => CreateService().CreateAsync(Request(categoryId: 999)));
 
         await using var verification = _db.CreateContext();
         Assert.Empty(await verification.Products.ToListAsync());
@@ -114,67 +130,111 @@ public class ProductServiceTests : IDisposable
         var newCategory = await _db.AddCategoryAsync("Gaming");
         var product = await _db.AddProductAsync(oldCategory.Id, "Old name", 100m, 10);
 
-        var changes = new Product
-        {
-            Name = "New name",
-            Description = "New description",
-            Price = 999m,
-            StockQuantity = 3,
-            CategoryId = newCategory.Id
-        };
+        var updated = await CreateService().UpdateAsync(
+            product.Id,
+            Request(newCategory.Id, "New name", 999m, 3));
 
-        var updated = await CreateService().UpdateProductAsync(product.Id, changes);
-
-        Assert.True(updated);
+        Assert.Equal("Gaming", updated.CategoryName);
 
         await using var verification = _db.CreateContext();
         var stored = await verification.Products.SingleAsync(p => p.Id == product.Id);
 
         Assert.Equal("New name", stored.Name);
-        Assert.Equal("New description", stored.Description);
         Assert.Equal(999m, stored.Price);
         Assert.Equal(3, stored.StockQuantity);
         Assert.Equal(newCategory.Id, stored.CategoryId);
     }
 
     [Fact]
-    public async Task Update_NonExistingProduct_ReturnsFalse()
+    public async Task Update_NonExistingCategory_ThrowsBadRequestAndKeepsProduct()
     {
         var category = await _db.AddCategoryAsync();
+        var product = await _db.AddProductAsync(category.Id, "Laptop");
 
-        var changes = new Product
-        {
-            Name = "Name",
-            Description = "Description",
-            Price = 10m,
-            StockQuantity = 1,
-            CategoryId = category.Id
-        };
+        await Assert.ThrowsAsync<BadRequestException>(
+            () => CreateService().UpdateAsync(product.Id, Request(categoryId: 999)));
 
-        var updated = await CreateService().UpdateProductAsync(999, changes);
+        await using var verification = _db.CreateContext();
+        var stored = await verification.Products.SingleAsync(p => p.Id == product.Id);
 
-        Assert.False(updated);
+        Assert.Equal(category.Id, stored.CategoryId);
+        Assert.Equal("Laptop", stored.Name);
     }
 
     [Fact]
-    public async Task Delete_ExistingProduct_RemovesItFromDatabase()
+    public async Task Update_NonExistingProduct_ThrowsNotFound()
+    {
+        var category = await _db.AddCategoryAsync();
+
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => CreateService().UpdateAsync(999, Request(category.Id)));
+    }
+
+    [Fact]
+    public async Task Delete_ExistingProduct_HidesItButKeepsTheRow()
     {
         var category = await _db.AddCategoryAsync();
         var product = await _db.AddProductAsync(category.Id);
 
-        var deleted = await CreateService().DeleteProductAsync(product.Id);
-
-        Assert.True(deleted);
+        await CreateService().DeleteAsync(product.Id);
 
         await using var verification = _db.CreateContext();
+
+        // The query filter hides it...
         Assert.False(await verification.Products.AnyAsync(p => p.Id == product.Id));
+
+        // ...but the row is still there for order history.
+        var stored = await verification.Products
+            .IgnoreQueryFilters()
+            .SingleAsync(p => p.Id == product.Id);
+        Assert.True(stored.IsDeleted);
+
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => CreateService().GetByIdAsync(product.Id));
     }
 
     [Fact]
-    public async Task Delete_NonExistingProduct_ReturnsFalse()
+    public async Task Delete_ProductInCart_RemovesItFromCarts()
     {
-        var deleted = await CreateService().DeleteProductAsync(999);
+        var user = await _db.AddUserAsync();
+        var category = await _db.AddCategoryAsync();
+        var product = await _db.AddProductAsync(category.Id);
 
-        Assert.False(deleted);
+        await _db.AddCartItemAsync(user.Id, product.Id, 2);
+
+        await CreateService().DeleteAsync(product.Id);
+
+        await using var verification = _db.CreateContext();
+        Assert.Empty(await verification.CartItems.IgnoreQueryFilters().ToListAsync());
+    }
+
+    [Fact]
+    public async Task Delete_NonExistingProduct_ThrowsNotFound()
+    {
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => CreateService().DeleteAsync(999));
+    }
+
+    [Fact]
+    public async Task StockQuantity_ChangedByAnotherRequest_ThrowsConcurrencyException()
+    {
+        var category = await _db.AddCategoryAsync();
+        var product = await _db.AddProductAsync(category.Id, stock: 10);
+
+        await using var firstRequest = _db.CreateContext();
+        var tracked = await firstRequest.Products.SingleAsync(p => p.Id == product.Id);
+
+        // Another request sells 3 items after the first one read the stock.
+        await _db.SetProductStockAsync(product.Id, 7);
+
+        // The first request still thinks the stock is 10.
+        tracked.StockQuantity -= 2;
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+            () => firstRequest.SaveChangesAsync());
+
+        await using var verification = _db.CreateContext();
+        var stored = await verification.Products.SingleAsync(p => p.Id == product.Id);
+        Assert.Equal(7, stored.StockQuantity);
     }
 }

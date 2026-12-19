@@ -1,10 +1,10 @@
-﻿namespace NikaTechShop.Exceptions
+namespace NikaTechShop.Exceptions
 {
-    public class BadRequestException : Exception
+    public class BadRequestException : AppException
     {
-        public BadRequestException(string message) : base(message)
+        public BadRequestException(string message)
+            : base(message, StatusCodes.Status400BadRequest)
         {
-
         }
     }
 }

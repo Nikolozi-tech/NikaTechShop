@@ -1,9 +1,9 @@
-﻿
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using NikaTechShop.DTO.Cart;
-using NikaTechShop.Services.CartService;
-using System.Security.Claims;
+using NikaTechShop.DTO.Carts;
+using NikaTechShop.DTO.Common;
+using NikaTechShop.Extensions;
+using NikaTechShop.Services.Carts;
 
 namespace NikaTechShop.Controllers
 {
@@ -19,65 +19,45 @@ namespace NikaTechShop.Controllers
             _cartService = cartService;
         }
 
-        private int GetUserId()
-        {
-            return int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        }
-
         [HttpGet]
         public async Task<IActionResult> GetCart()
         {
-            var userId = GetUserId();
+            var cart = await _cartService.GetCartAsync(User.GetUserId());
 
-            var cart = await _cartService.GetCartAsync(userId);
-
-            return Ok(cart);
+            return Ok(ApiResponse<CartResponse>.SuccessResponse(
+                cart,
+                "Cart retrieved successfully."));
         }
 
         [HttpPost]
         public async Task<IActionResult> AddToCart(AddToCartRequest request)
         {
-            var userId = GetUserId();
+            var cart = await _cartService.AddToCartAsync(User.GetUserId(), request);
 
-            var result = await _cartService.AddToCartAsync(userId, request);
-
-            if (!result)
-            {
-                return BadRequest("Product does not exist or requested quantity exceeds available stock.");
-            }
-
-            return Ok("Product added to cart successfully.");
+            return Ok(ApiResponse<CartResponse>.SuccessResponse(
+                cart,
+                "Product added to cart successfully."));
         }
 
-        [HttpPut("{productId}")]
+        [HttpPut("{productId:int}")]
         public async Task<IActionResult> UpdateCartItem(int productId, UpdateCartItemRequest request)
         {
-            var userId = GetUserId();
+            var cart = await _cartService.UpdateCartItemAsync(
+                User.GetUserId(), productId, request.Quantity);
 
-            var result = await _cartService.UpdateCartItemAsync(
-                userId, productId, request.Quantity);
-
-            if (!result)
-            {
-                return BadRequest("Cart item not found or invalid quantity.");
-            }
-
-            return Ok("Cart item updated successfully.");
+            return Ok(ApiResponse<CartResponse>.SuccessResponse(
+                cart,
+                "Cart item updated successfully."));
         }
 
-        [HttpDelete("{productId}")]
+        [HttpDelete("{productId:int}")]
         public async Task<IActionResult> RemoveCartItem(int productId)
         {
-            var userId = GetUserId();
+            var cart = await _cartService.RemoveCartItemAsync(User.GetUserId(), productId);
 
-            var result = await _cartService.RemoveCartItemAsync(userId, productId);
-
-            if (!result)
-            {
-                return NotFound("Cart item not found.");
-            }
-
-            return Ok("Cart item removed successfully.");
+            return Ok(ApiResponse<CartResponse>.SuccessResponse(
+                cart,
+                "Cart item removed successfully."));
         }
     }
 }

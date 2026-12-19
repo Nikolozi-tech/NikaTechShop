@@ -1,44 +1,45 @@
-
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using NikaTechShop.Data;
 using NikaTechShop.DTO.Common;
 using NikaTechShop.Middleware;
 using NikaTechShop.Models;
-using NikaTechShop.Services;
-using NikaTechShop.Services.AuthService;
-using NikaTechShop.Services.CartService;
-using NikaTechShop.Services.OrderService;
-using System.Text;
+using NikaTechShop.Services.Auth;
+using NikaTechShop.Services.Carts;
+using NikaTechShop.Services.Categories;
+using NikaTechShop.Services.Orders;
+using NikaTechShop.Services.Products;
+using NikaTechShop.Services.Users;
+using NikaTechShop.Settings;
 
 var builder = WebApplication.CreateBuilder(args);
 
-
 builder.Services
-    .AddControllersWithViews()
+    .AddControllers()
     .ConfigureApiBehaviorOptions(options =>
     {
+        // Validation errors use the same ApiResponse shape as every other response,
+        // grouped by field so the client knows which input is wrong.
         options.InvalidModelStateResponseFactory = context =>
         {
             var errors = context.ModelState
                 .Where(x => x.Value?.Errors.Count > 0)
-                .SelectMany(x => x.Value!.Errors)
-                .Select(x => x.ErrorMessage)
-                .ToList();
-
-            var message = string.Join(" ", errors);
+                .ToDictionary(
+                    x => x.Key,
+                    x => x.Value!.Errors.Select(e => e.ErrorMessage).ToArray());
 
             return new BadRequestObjectResult(
-                ApiResponse<object>.ErrorResponse(message));
+                ApiResponse<object>.ErrorResponse(
+                    "One or more validation errors occurred.",
+                    errors));
         };
     });
 
+builder.Services.AddRouting(options => options.LowercaseUrls = true);
 builder.Services.AddEndpointsApiExplorer();
-
 
 builder.Services.AddSwaggerGen(options =>
 {
@@ -59,50 +60,42 @@ builder.Services.AddSwaggerGen(options =>
         });
 });
 
+// Options pattern: the "Jwt" section is bound to JwtSettings once and checked at startup.
+builder.Services
+    .AddOptions<JwtSettings>()
+    .Bind(builder.Configuration.GetSection(JwtSettings.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
 
-builder.Services.AddScoped<IProductService, ProductService>();
-builder.Services.AddScoped<IAuthService, AuthService>();
+var jwtSettings = builder.Configuration
+    .GetSection(JwtSettings.SectionName)
+    .Get<JwtSettings>()
+    ?? throw new InvalidOperationException("The Jwt section is missing from configuration.");
+
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
-
 
 builder.Services.AddDbContext<NikaTechShopDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DefaultConnection")));
 
-
-var jwtIssuer = builder.Configuration["Jwt:Issuer"]!;
-var jwtAudience = builder.Configuration["Jwt:Audience"]!;
-
-var jwtKey = builder.Configuration["Jwt:Key"]
-    ?? throw new InvalidOperationException("JWT Key is missing");
-
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-
-            ValidIssuer = jwtIssuer,
-            ValidAudience = jwtAudience,
-
-            IssuerSigningKey = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(jwtKey)),
-
-            ClockSkew = TimeSpan.Zero
-        };
+        options.TokenValidationParameters =
+            TokenService.CreateValidationParameters(jwtSettings);
     });
 
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
-
 
 if (app.Environment.IsDevelopment())
 {
@@ -119,14 +112,13 @@ if (app.Environment.IsDevelopment())
             "Admin seeding failed. Database may not be migrated.");
     }
 }
-
-
-if (!app.Environment.IsDevelopment())
+else
 {
-    app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }
 
+// First in the pipeline, so it catches errors from everything after it.
+app.UseMiddleware<GlobalExceptionMiddleware>();
 
 app.UseSwagger();
 app.UseSwaggerUI();
@@ -134,20 +126,12 @@ app.UseSwaggerUI();
 app.UseHttpsRedirection();
 app.UseRouting();
 
-app.UseMiddleware<GlobalExceptionMiddleware>();
-
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapStaticAssets();
-
 app.MapControllers();
-
-app.MapControllerRoute(
-    name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}")
-    .WithStaticAssets();
 
 app.Run();
 
+// Lets the integration tests start the app with WebApplicationFactory<Program>.
 public partial class Program { }
